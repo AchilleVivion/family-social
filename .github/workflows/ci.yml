@@ -31,11 +31,13 @@ jobs:
     needs: tests
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Pin Python: ubuntu-latest default (3.14+) breaks semgrep 1.110.0 (protobuf).
+      - uses: actions/setup-python@v5
         with:
-          node-version: "22"
+          python-version: "3.12"
       - run: "pip install semgrep==1.110.0 --only-binary=:all:"
       - run: semgrep --config=p/typescript --config=p/react --error
+
 
   dependency-scan:
     runs-on: ubuntu-latest
