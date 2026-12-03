@@ -1,0 +1,56 @@
+# Fly.io skeleton for bluesky-social/group-host.
+# Pin a released image tag — do not use :latest in production.
+# Docs: https://github.com/bluesky-social/group-host/blob/main/docs/deploying.md
+#
+# Before first deploy (Achille):
+#   fly apps create <app-name>
+#   fly volumes create group_host_data --size 3 --region <region>
+#   fly secrets set PUBLIC_URL=https://... HANDLE_DOMAIN=.groups...
+#   fly deploy
+
+app = "family-social-group-host" # rename if taken
+primary_region = "cdg"          # Paris — change if preferred
+
+[build]
+  # Prefer the published image. Dockerfile in this folder is a thin FROM wrapper.
+  image = "ghcr.io/bluesky-social/group-host:0.10.0"
+
+[env]
+  DATA_DIR = "/data"
+  PORT = "2600"
+  # Set via secrets / fly.toml [env] for your domains:
+  # PUBLIC_URL = "https://groups.example.com"
+  # HANDLE_DOMAIN = ".groups.example.com"
+  # PLC_URL = "https://plc.directory"
+  # PDS_CRAWLERS = "https://bsky.network"
+  # INVITE_REQUIRED = "true"
+  # RUST_LOG = "info"
+
+[processes]
+  # Host only for a minimal first machine. Add console + path proxy before production traffic.
+  # Console command from the same image: node /app/build (PORT 2601 / ORIGIN=PUBLIC_URL).
+  host = "group-host"
+
+[http_service]
+  internal_port = 2600
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["host"]
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+    method = "GET"
+    path = "/xrpc/_health"
+
+[[mounts]]
+  source = "group_host_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1024mb"
+  processes = ["host"]

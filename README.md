@@ -1,0 +1,76 @@
+# FamilySocial
+
+Private family **moments feed + messenger** on [Atmosphere Groups](https://www.atmospheregroups.org/) / ATProto Spaces.
+
+This monorepo holds:
+
+| Path | Role | Host |
+| --- | --- | --- |
+| [`apps/web`](apps/web) | Next.js (App Router) UI — moments + messenger | **Vercel** |
+| [`deploy/group-host`](deploy/group-host) | Fly.io skeleton for [`bluesky-social/group-host`](https://github.com/bluesky-social/group-host) | **Fly.io** |
+
+Achille owns DNS and cloud accounts. **Nothing is deployed yet** — see [Next steps](#next-steps-achille).
+
+## Architecture (minimal path)
+
+- **Public / hosted PDSes** hold each member’s account, records, and photo blobs (e.g. Bluesky or another Atmosphere host with Spaces).
+- **`group-host` on Fly** holds the family group DID, membership/roles, space policy, and group OAuth. It does **not** store member photo binaries.
+- **Next.js on Vercel** is the product UI; it talks to member PDSes (ATProto OAuth / XRPC) and to the group host.
+- **Privacy (MVP):** Spaces **group ACL** only. Custom client-side E2E encryption is optional later and is **not** the default (it would break interoperable Groups-aware clients and complicate keys for ~5–15 relatives).
+- **Interoperability:** stay on Atmosphere Groups so other Groups-aware apps can work with the same family.
+
+```
+[Family devices]
+      |
+      v
+[Next.js on Vercel] ---- [group-host on Fly.io]
+      |                         |
+      |                         +-- family DID, members/roles, space policy, group OAuth
+      |
+      +-- reads/writes via each member’s PDS (records + photo blobs)
+               |
+               v
+      [Public PDSes — Bluesky / other Atmosphere hosts]
+```
+
+Spaces / Groups are **beta** — expect lexicon/API churn; keep export/migration in mind.
+
+## Package manager
+
+**npm** workspaces (Node ≥ 20). App lives under `apps/web`.
+
+```sh
+npm install          # from repo root
+npm run dev          # Next.js on http://localhost:3000
+npm run build
+```
+
+Or work only in the app: `cd apps/web && npm run dev`.
+
+## Repo layout
+
+```
+family-social/
+├── apps/web/                 # Next.js App Router (TypeScript) — Vercel
+├── deploy/group-host/        # Fly skeleton (upstream image, not vendored source)
+├── package.json              # npm workspaces root
+├── .env.example
+└── README.md
+```
+
+## Next steps (Achille)
+
+1. **Domains** — pick hostnames (e.g. app → Vercel, groups → Fly) and point DNS when ready.
+2. **Fly: group-host** — follow [`deploy/group-host/README.md`](deploy/group-host/README.md): create the Fly app, attach a volume, set domain/handle wildcard, pin `ghcr.io/bluesky-social/group-host:<version>`. Create “The Family” group; invite 2–3 test accounts.
+3. **Vercel: Next.js** — import this repo, set **Root Directory** to `apps/web`, attach the app domain, set env from `.env.example` / `apps/web/.env.example`.
+4. **Wire ATProto OAuth** — replace the stub in `apps/web` (personal OAuth → group roles). Set OAuth redirect URIs to the real app URL.
+5. **Moments Space** — photo+caption lexicon, upload blob → space record → feed.
+6. **Messenger Space** — second modality Space after moments works.
+
+Do **not** treat early beta data as permanent; schedule backups of the Fly volume (`host.sqlite`, especially `host-secrets.json`).
+
+## References
+
+- [group-host](https://github.com/bluesky-social/group-host) · [Deploying](https://github.com/bluesky-social/group-host/blob/main/docs/deploying.md)
+- [Atmosphere Groups build guide](https://www.atmospheregroups.org/build/)
+- [ATProto Spaces beta](https://atproto.com/blog/the-spaces-public-beta-is-now-live)
