@@ -37,15 +37,24 @@ Spaces / Groups are **beta** — expect lexicon/API churn; keep export/migration
 
 ## Package manager
 
-**npm** workspaces (Node ≥ 20). App lives under `apps/web`.
+**npm** workspaces (Node ≥ 22). App lives under `apps/web`.
 
 ```sh
 npm install          # from repo root
 npm run dev          # Next.js on http://localhost:3000
 npm run build
+npm run lint
+npm run test:coverage
+npm run test:e2e     # builds then Playwright smoke
 ```
 
 Or work only in the app: `cd apps/web && npm run dev`.
+
+## CI/CD
+
+GitHub Actions (`.github/workflows/ci.yml`) mirrors the portfolio pipeline: unit coverage + Playwright, Semgrep, `npm audit` (high), lint, build, SonarCloud, Vercel staging → security headers + ZAP → Vercel production (main) → Fly `group-host` (main).
+
+Vercel project **Root Directory** is `apps/web`. Git auto-deploy is ignored; Actions deploys with `VERCEL_*` secrets. Fly uses `FLY_API_TOKEN` and `deploy/group-host/fly.toml`.
 
 ## Repo layout
 
@@ -53,6 +62,8 @@ Or work only in the app: `cd apps/web && npm run dev`.
 family-social/
 ├── apps/web/                 # Next.js App Router (TypeScript) — Vercel
 ├── deploy/group-host/        # Fly skeleton (upstream image, not vendored source)
+├── .github/workflows/ci.yml  # Portfolio-style CI/CD
+├── sonar-project.properties
 ├── package.json              # npm workspaces root
 ├── .env.example
 └── README.md

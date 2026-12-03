@@ -26,6 +26,7 @@ export async function beginAtprotoOAuth(_opts: {
   redirectUri: string;
   state: string;
 }): Promise<{ authorizeUrl: string } | { error: string }> {
+  void _opts;
   return {
     error:
       "ATProto OAuth is not wired yet. Configure client metadata and redirect URIs, then implement PAR + token exchange.",
@@ -39,6 +40,7 @@ export async function completeAtprotoOAuth(_opts: {
   code: string;
   state: string;
 }): Promise<AtprotoSession | { error: string }> {
+  void _opts;
   return {
     error: "ATProto OAuth callback is not implemented yet.",
   };
@@ -51,6 +53,7 @@ export async function beginGroupOAuth(_opts: {
   groupHostUrl: string;
   memberDid: string;
 }): Promise<{ authorizeUrl: string } | { error: string }> {
+  void _opts;
   return {
     error:
       "Group OAuth against group-host is not wired yet. Deploy group-host and set NEXT_PUBLIC_GROUP_HOST_URL.",
