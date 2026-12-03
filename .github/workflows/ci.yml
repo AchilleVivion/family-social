@@ -172,6 +172,9 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          # Optional: create in Vercel → Deployment Protection → Protection Bypass
+          # and mirror as a GitHub Actions secret for a stable CI bypass.
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           URL="${{ needs.deploy-staging.outputs.preview_url }}"
           if [ -z "$URL" ]; then
@@ -179,13 +182,30 @@ jobs:
             exit 1
           fi
 
-          # Preview deployments use Vercel Authentication (SSO). Bare curl hits the
-          # SSO 302 and never sees Next.js headers — vercel curl bypasses protection.
-          HEADERS=$(vercel curl "$URL" --yes -- -sI)
+          # Deployment Protection SSO: use GET (not HEAD/-I). Bypass can fail on HEAD.
+          # Prefer path + --deployment so vercel curl attaches x-vercel-protection-bypass.
+          # CLI chatter goes to stderr; curl -D dumps response headers to stdout.
+          set +e
+          HEADERS=$(vercel curl / \
+            --deployment "$URL" \
+            --yes \
+            -- -sD - -o /dev/null 2>/tmp/vercel-curl.err)
+          VC_STATUS=$?
+          set -e
+          echo "=== vercel curl stderr ==="
+          cat /tmp/vercel-curl.err || true
+          echo "=== response headers ==="
           echo "$HEADERS"
+
+          if [ "$VC_STATUS" -ne 0 ]; then
+            echo "vercel curl failed with status $VC_STATUS"
+            exit 1
+          fi
 
           if echo "$HEADERS" | grep -qiE 'location:.*vercel\.com/sso|x-vercel-sso|_vercel_sso_nonce'; then
             echo "Still hitting Vercel SSO gate — protection bypass failed"
+            echo "If this persists, set GitHub secret VERCEL_AUTOMATION_BYPASS_SECRET"
+            echo "from Vercel → Project → Deployment Protection → Protection Bypass for Automation."
             exit 1
           fi
 
