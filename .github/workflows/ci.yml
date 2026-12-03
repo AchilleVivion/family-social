@@ -162,7 +162,16 @@ jobs:
     runs-on: ubuntu-latest
     needs: deploy-staging
     steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Vercel CLI
+        run: npm install -g vercel
       - name: Check security headers
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
         run: |
           URL="${{ needs.deploy-staging.outputs.preview_url }}"
           if [ -z "$URL" ]; then
@@ -170,8 +179,15 @@ jobs:
             exit 1
           fi
 
-          HEADERS=$(curl -sI "$URL")
+          # Preview deployments use Vercel Authentication (SSO). Bare curl hits the
+          # SSO 302 and never sees Next.js headers — vercel curl bypasses protection.
+          HEADERS=$(vercel curl "$URL" --yes -- -sI)
           echo "$HEADERS"
+
+          if echo "$HEADERS" | grep -qiE 'location:.*vercel\.com/sso|x-vercel-sso|_vercel_sso_nonce'; then
+            echo "Still hitting Vercel SSO gate — protection bypass failed"
+            exit 1
+          fi
 
           FAILED=0
           check_headers() {
@@ -200,6 +216,8 @@ jobs:
           mkdir -p /tmp/zap
           chmod 755 /tmp/zap
 
+      # Preview SSO may gate ZAP; -I keeps the job non-blocking like portfolio.
+      # Optional later: VERCEL_AUTOMATION_BYPASS_SECRET for a real app scan.
       - name: OWASP ZAP Scan
         run: |
           docker run --rm \
