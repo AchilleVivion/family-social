@@ -1,0 +1,15 @@
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	request_body {
+		max_size 60MB
+	}
+
+	@host path /xrpc/* /oauth/* /.well-known/* /img/* /tls/ask /console/client-metadata.json
+	reverse_proxy @host 127.0.0.1:2600
+
+	reverse_proxy 127.0.0.1:2601
+}
