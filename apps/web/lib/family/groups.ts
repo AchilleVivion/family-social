@@ -1,10 +1,19 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { pdsJson } from "@/lib/atproto/session";
-import { HostError, hostProcedure, hostQuery, groupSpaceProcedure } from "./host";
+import {
+  HostError,
+  hostProcedure,
+  hostQuery,
+  groupSpaceProcedure,
+  groupSpaceQuery,
+} from "./host";
 import {
   INBOX_SPACE_KEY,
   INBOX_SPACE_TYPE,
   INVITE_COLLECTION,
+  MEMBER_ROLE,
+  ROLE_COLLECTION,
+  SPACE_CREATE_PERMISSION,
   isContactChatDescription,
   isMessengerOnlyDescription,
   MESSENGER_ONLY_MARKER,
@@ -13,6 +22,7 @@ import {
   MOMENTS_SPACE_KEY,
   MOMENTS_SPACE_TYPE,
   inboxSpaceUri,
+  membersSpaceUri,
   messengerSpaceUri,
   momentsSpaceUri,
 } from "./lexicons";
@@ -153,6 +163,86 @@ function addressHandle(label: string, hostUrl: string): string {
   return `${cleaned}.${domain}`;
 }
 
+function cannotActAsGroup(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : "";
+  return /no role of yours may act as the group|no role of yours may make spaces/i.test(
+    message,
+  );
+}
+
+function spaceAlreadyExists(error: unknown): boolean {
+  if (error instanceof HostError && error.code === "SpaceAlreadyExists") return true;
+  return error instanceof Error && /SpaceAlreadyExists|already exists/i.test(error.message);
+}
+
+async function createGroupSpace(
+  session: MemberSession,
+  groupDid: string,
+  uri: string,
+  spaceType: string,
+  skey: string,
+): Promise<string> {
+  const created = await groupSpaceProcedure<{ space: string }>(
+    session,
+    groupDid,
+    uri,
+    "com.atproto.space.createSpace",
+    { spaceType, skey, policy: memberSpacePolicy() },
+  );
+  return created.space || uri;
+}
+
+function rolePermissions(value: Record<string, unknown> | undefined): string[] {
+  if (!Array.isArray(value?.permissions)) return [];
+  return value.permissions.filter((item): item is string => typeof item === "string");
+}
+
+/**
+ * Default `member` carries no group permissions, so a plain member cannot
+ * call `createSpace`. An admin who can assign `member` may add `space.create`.
+ * Members then create missing modality Spaces. Posting still writes the
+ * member's own repo and does not store messages on this server.
+ */
+async function grantMembersSpaceCreate(
+  session: MemberSession,
+  groupDid: string,
+): Promise<boolean> {
+  const space = membersSpaceUri(groupDid);
+  try {
+    const current = await groupSpaceQuery<{ value?: Record<string, unknown> }>(
+      session,
+      groupDid,
+      space,
+      "com.atproto.space.getRecord",
+      {
+        space,
+        repo: groupDid,
+        collection: ROLE_COLLECTION,
+        rkey: MEMBER_ROLE,
+      },
+    );
+    const value = current.value ?? {};
+    const permissions = rolePermissions(value);
+    if (permissions.includes(SPACE_CREATE_PERMISSION)) return true;
+    await groupSpaceProcedure(session, groupDid, space, "com.atproto.space.putRecord", {
+      space,
+      repo: groupDid,
+      collection: ROLE_COLLECTION,
+      rkey: MEMBER_ROLE,
+      record: {
+        ...value,
+        $type: ROLE_COLLECTION,
+        displayName: typeof value.displayName === "string" ? value.displayName : "Member",
+        default: value.default !== false,
+        permissions: [...permissions, SPACE_CREATE_PERMISSION],
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function ensureSpace(
   session: MemberSession,
   groupDid: string,
@@ -166,17 +256,25 @@ async function ensureSpace(
       ? momentsSpaceUri(groupDid)
       : messengerSpaceUri(groupDid);
   try {
-    const created = await groupSpaceProcedure<{ space: string }>(
-      session,
-      groupDid,
-      uri,
-      "com.atproto.space.createSpace",
-      { spaceType, skey, policy: memberSpacePolicy() },
-    );
-    return created.space || uri;
+    const created = await createGroupSpace(session, groupDid, uri, spaceType, skey);
+    await grantMembersSpaceCreate(session, groupDid);
+    return created;
   } catch (error) {
-    if (error instanceof HostError && error.code === "SpaceAlreadyExists") {
-      return uri;
+    if (spaceAlreadyExists(error)) return uri;
+    if (cannotActAsGroup(error) && (await grantMembersSpaceCreate(session, groupDid))) {
+      try {
+        return await createGroupSpace(session, groupDid, uri, spaceType, skey);
+      } catch (retryError) {
+        if (spaceAlreadyExists(retryError)) return uri;
+        throw retryError;
+      }
+    }
+    if (cannotActAsGroup(error)) {
+      throw new HostError(
+        403,
+        "Forbidden",
+        "Creating this Space needs a group role with space.create. Sign in as a group admin so FamilySocial can create it, or grant the member role space.create.",
+      );
     }
     throw error;
   }

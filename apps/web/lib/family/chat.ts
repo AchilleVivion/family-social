@@ -101,7 +101,7 @@ async function loadReadyGroupThread(
         ...(ensured.blockers.length > 0
           ? ensured.blockers
           : [
-              `${ready.name} has no messenger Space. group-host 0.10.0 createSpace needs an admin group token.`,
+              `${ready.name} has no messenger Space. Creating it needs a group role with space.create.`,
             ]),
       ],
     };

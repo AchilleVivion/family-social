@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ATPROTO_SCOPE,
   clientMetadataUrl,
   getGroupHostUrl,
   groupHostDid,
@@ -7,12 +8,25 @@ import {
   isLoopbackHost,
   originFromRequest,
   redirectUriForOrigin,
+  sessionHasRequiredScopes,
 } from "./config";
 
 const ORIGINAL_ENV = { ...process.env };
 
 afterEach(() => {
   process.env = { ...ORIGINAL_ENV };
+});
+
+describe("OAuth scopes", () => {
+  it("requests Space grants and rejects sessions that lack them", () => {
+    expect(ATPROTO_SCOPE).toContain("transition:generic");
+    expect(ATPROTO_SCOPE).toContain("space:social.grain.group.pool?authority=*");
+    expect(ATPROTO_SCOPE).toContain("space:social.kinspaces.community?authority=*");
+    expect(ATPROTO_SCOPE).toContain("space:org.atgrp.inbox?authority=self");
+    expect(ATPROTO_SCOPE).toContain("manage=create");
+    expect(sessionHasRequiredScopes(ATPROTO_SCOPE)).toBe(true);
+    expect(sessionHasRequiredScopes("atproto transition:generic")).toBe(false);
+  });
 });
 
 describe("group host URL", () => {

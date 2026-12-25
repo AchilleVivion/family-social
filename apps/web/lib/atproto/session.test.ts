@@ -5,6 +5,7 @@ vi.mock("./client", () => ({
   readSavedSession: vi.fn(),
 }));
 
+import { ATPROTO_SCOPE } from "@/lib/config";
 import { getOAuthClient, readSavedSession } from "./client";
 import {
   getServiceAuthToken,
@@ -23,7 +24,27 @@ describe("member session", () => {
     await expect(restoreMemberSession("http://127.0.0.1:3000")).resolves.toBeNull();
   });
 
-  it("restores a session with generic scope", async () => {
+  it("restores a session with Space scopes", async () => {
+    vi.mocked(readSavedSession).mockResolvedValue({
+      did: "did:plc:abc",
+      handle: "alice.bsky.social",
+      oauth: { dpopJwk: { kty: "EC" } } as never,
+    });
+    vi.mocked(getOAuthClient).mockResolvedValue({
+      restore: vi.fn().mockResolvedValue({
+        getTokenInfo: vi.fn().mockResolvedValue({
+          scope: ATPROTO_SCOPE,
+        }),
+        fetchHandler: vi.fn(),
+      }),
+    } as never);
+
+    await expect(
+      requireMemberSession(new Request("http://127.0.0.1:3000/api/family")),
+    ).resolves.toMatchObject({ did: "did:plc:abc" });
+  });
+
+  it("rejects sessions that only have the transitional scopes", async () => {
     vi.mocked(readSavedSession).mockResolvedValue({
       did: "did:plc:abc",
       handle: "alice.bsky.social",
@@ -34,13 +55,12 @@ describe("member session", () => {
         getTokenInfo: vi.fn().mockResolvedValue({
           scope: "atproto transition:generic",
         }),
-        fetchHandler: vi.fn(),
       }),
     } as never);
 
     await expect(
       requireMemberSession(new Request("http://127.0.0.1:3000/api/family")),
-    ).resolves.toMatchObject({ did: "did:plc:abc" });
+    ).rejects.toThrow(/Sign out and sign in again/);
   });
 
   it("rejects sessions that only have the login scope", async () => {

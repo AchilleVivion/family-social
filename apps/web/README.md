@@ -35,11 +35,11 @@ Sessions are encrypted cookies. Family posts are not stored on this server.
 
 Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console.
 
-The app requests `atproto transition:generic`. Bluesky currently advertises that transitional scope and does not advertise granular `space:` scopes. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messenger does not use Bluesky chat.
+The app requests `atproto transition:generic` plus Space scopes for moments, messenger, and the member inbox. Bluesky authorization-server metadata still lists only transitional scopes, but the member PDS rejects Space writes that lack the matching `space:` grant. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messenger does not use Bluesky chat. Messages are not stored on this server.
 
-Old sessions that only have the `atproto` login scope must sign in again.
+Sessions that lack `transition:generic` or those Space scopes must sign in again.
 
-Creating a group needs a founder account or a redeemed invite code (`describeServer` currently reports `inviteCodeRequired: true`). Creating modality Spaces needs a group admin (`space.create`) and `org.atgrp.internal.getGroupAuth`.
+Creating a group needs a founder account or a redeemed invite code (`describeServer` currently reports `inviteCodeRequired: true`). Creating modality Spaces needs `space.create` and `org.atgrp.internal.getGroupAuth`. A new group's default `member` role carries no permissions. When an admin session can update that role, FamilySocial adds `space:*?manage=create` so members can create missing Spaces. A member whose roles still lack `space.create` cannot create them.
 
 ## Data sources
 

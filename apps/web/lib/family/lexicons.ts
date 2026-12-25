@@ -13,6 +13,11 @@ export const CONTACT_CHAT_MARKER = "FamilySocial contact chat";
 export const INBOX_SPACE_TYPE = "org.atgrp.inbox";
 export const INBOX_SPACE_KEY = "self";
 export const INVITE_COLLECTION = "org.atgrp.invite";
+export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
+export const MEMBERS_SPACE_KEY = "self";
+export const ROLE_COLLECTION = "org.atgrp.role";
+export const MEMBER_ROLE = "member";
+export const SPACE_CREATE_PERMISSION = "space:*?manage=create";
 
 export const HOME_VIEW_ID = "home";
 
@@ -83,4 +88,8 @@ export function contactChatPeer(
 
 export function inboxSpaceUri(did: string): string {
   return spaceUri(did, INBOX_SPACE_TYPE, INBOX_SPACE_KEY);
+}
+
+export function membersSpaceUri(groupDid: string): string {
+  return spaceUri(groupDid, MEMBERS_SPACE_TYPE, MEMBERS_SPACE_KEY);
 }

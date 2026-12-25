@@ -139,6 +139,29 @@ export async function getGroupAuth(
   return readJson<GroupAuth>(response);
 }
 
+export async function groupSpaceQuery<T>(
+  session: MemberSession,
+  group: string,
+  space: string,
+  method: string,
+  params: Record<string, string>,
+): Promise<T> {
+  const auth = await getGroupAuth(session, group, space);
+  const search = new URLSearchParams(params);
+  const url = `${auth.pds.replace(/\/+$/, "")}/xrpc/${method}?${search}`;
+  const response = await fetchWithDpop({
+    dpopJwk: session.dpopJwk,
+    url,
+    accessToken: auth.accessJwt,
+    scheme: "DPoP",
+    init: {
+      method: "GET",
+      headers: { accept: "application/json" },
+    },
+  });
+  return readJson<T>(response);
+}
+
 export async function groupSpaceProcedure<T>(
   session: MemberSession,
   group: string,

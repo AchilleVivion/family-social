@@ -4,6 +4,7 @@ import { JoseKey } from "@atproto/oauth-client-node";
 import {
   getGroupAuth,
   groupSpaceProcedure,
+  groupSpaceQuery,
   hostBlob,
   hostProcedure,
   hostQuery,
@@ -180,6 +181,59 @@ describe("group host client", () => {
     const createHeaders = new Headers(createInit.headers);
     expect(createHeaders.get("authorization")).toBe("DPoP group-token");
     expect(dpopClaims(createInit).ath).toBe(
+      createHash("sha256").update("group-token").digest("base64url"),
+    );
+  });
+
+  it("reads a Space record with the group token", async () => {
+    process.env.NEXT_PUBLIC_GROUP_HOST_URL =
+      "https://family-social-group-host.fly.dev";
+    const key = await JoseKey.generate(["ES256"], "host-dpop");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            did: "did:plc:abc",
+            accessJwt: "group-token",
+            pds: "https://family-social-group-host.fly.dev/",
+            collections: ["org.atgrp.role"],
+            expiresAt: "2026-12-25T20:00:00.000Z",
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            uri: "at://did:plc:abc/org.atgrp.role/member",
+            cid: "bafy",
+            value: { displayName: "Member" },
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      groupSpaceQuery(
+        { did: "did:plc:me", dpopJwk: key.privateJwk } as never,
+        "did:plc:abc",
+        "at:space/did:plc:abc/org.atgrp.members/self",
+        "com.atproto.space.getRecord",
+        {
+          space: "at:space/did:plc:abc/org.atgrp.members/self",
+          repo: "did:plc:abc",
+          collection: "org.atgrp.role",
+          rkey: "member",
+        },
+      ),
+    ).resolves.toMatchObject({ value: { displayName: "Member" } });
+    const readUrl = String(fetchMock.mock.calls[1]?.[0]);
+    expect(readUrl).toContain("com.atproto.space.getRecord");
+    expect(readUrl).toContain("rkey=member");
+    const readInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    expect(new Headers(readInit.headers).get("authorization")).toBe("DPoP group-token");
+    expect(dpopClaims(readInit).ath).toBe(
       createHash("sha256").update("group-token").digest("base64url"),
     );
   });

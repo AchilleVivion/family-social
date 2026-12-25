@@ -6,6 +6,7 @@ import {
   contactChatPeer,
   groupChatId,
   inboxSpaceUri,
+  membersSpaceUri,
   isContactChatDescription,
   isMessengerOnlyDescription,
   messengerSpaceUri,
@@ -55,5 +56,8 @@ describe("family lexicons", () => {
     expect(contactChatPeer(undefined, "did:plc:a")).toBeNull();
     expect(contactChatPeer("FamilySocial contact chat did:plc:a did:plc:a", "did:plc:a")).toBeNull();
     expect(inboxSpaceUri("did:plc:a")).toBe("at:space/did:plc:a/org.atgrp.inbox/self");
+    expect(membersSpaceUri("did:plc:abc")).toBe(
+      "at:space/did:plc:abc/org.atgrp.members/self",
+    );
   });
 });

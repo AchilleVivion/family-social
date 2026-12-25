@@ -4,6 +4,7 @@ vi.mock("./host", () => ({
   hostQuery: vi.fn(),
   hostProcedure: vi.fn(),
   groupSpaceProcedure: vi.fn(),
+  groupSpaceQuery: vi.fn(),
   resolveHostHandle: vi.fn(),
   requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
   HostError: class HostError extends Error {
@@ -27,7 +28,13 @@ vi.mock("@/lib/atproto/session", () => ({
 }));
 
 import { pdsJson } from "@/lib/atproto/session";
-import { hostProcedure, hostQuery, groupSpaceProcedure } from "./host";
+import {
+  HostError,
+  hostProcedure,
+  hostQuery,
+  groupSpaceProcedure,
+  groupSpaceQuery,
+} from "./host";
 import { shareMoment } from "./feed";
 import { listContacts, loadThread, sendChatMessage } from "./chat";
 import { ensureGroupSpaces, createFamilyGroup } from "./groups";
@@ -181,6 +188,9 @@ describe("missing Spaces", () => {
   it("creates missing Spaces when the admin token works", async () => {
     mockGroup({ moments: false, messenger: false });
     vi.mocked(groupSpaceProcedure).mockResolvedValue({ space: "created" });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({
+      value: { displayName: "Member", default: true },
+    });
     const result = await ensureGroupSpaces(session(), {
       did: FAMILY,
       handle: "the-family.family-social-group-host.fly.dev",
@@ -193,6 +203,178 @@ describe("missing Spaces", () => {
     });
     expect(result.group.momentsSpace).toBe("created");
     expect(result.group.messengerSpace).toBe("created");
+    expect(groupSpaceProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      FAMILY,
+      `at:space/${FAMILY}/org.atgrp.members/self`,
+      "com.atproto.space.putRecord",
+      expect.objectContaining({
+        rkey: "member",
+        record: expect.objectContaining({
+          permissions: ["space:*?manage=create"],
+        }),
+      }),
+    );
+  });
+
+  it("lets a member create a Space after an admin grants space.create", async () => {
+    mockGroup({ moments: false, messenger: false });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({
+      value: { displayName: "Member", default: true, permissions: [] },
+    });
+    vi.mocked(groupSpaceProcedure).mockImplementation(
+      async (_session, _group, _space, method) => {
+        if (method === "com.atproto.space.putRecord") return { uri: "role" };
+        const creates = vi
+          .mocked(groupSpaceProcedure)
+          .mock.calls.filter((call) => call[3] === "com.atproto.space.createSpace");
+        if (creates.length === 1) {
+          throw new Error("no role of yours may act as the group in this space");
+        }
+        return { space: "created" };
+      },
+    );
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: null,
+    });
+    expect(result.group.momentsSpace).toBe("created");
+    expect(result.blockers).toEqual([]);
+  });
+
+  it("asks for a group admin when a member cannot create a Space", async () => {
+    mockGroup({ moments: false, messenger: true });
+    vi.mocked(groupSpaceQuery).mockRejectedValue(new Error("Forbidden"));
+    vi.mocked(groupSpaceProcedure).mockRejectedValue(
+      new Error("no role of yours may act as the group in this space"),
+    );
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    expect(result.blockers[0]).toMatch(/space.create/);
+  });
+
+  it("skips the member role write when space.create is already granted", async () => {
+    mockGroup({ moments: false, messenger: true });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({
+      value: {
+        displayName: "Member",
+        default: false,
+        permissions: ["space:*?manage=create"],
+      },
+    });
+    vi.mocked(groupSpaceProcedure).mockResolvedValue({ space: "created" });
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    expect(result.group.momentsSpace).toBe("created");
+    expect(groupSpaceProcedure).not.toHaveBeenCalledWith(
+      expect.anything(),
+      FAMILY,
+      expect.anything(),
+      "com.atproto.space.putRecord",
+      expect.anything(),
+    );
+  });
+
+  it("treats an existing Space as created and fills a missing member role name", async () => {
+    mockGroup({ moments: false, messenger: true });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({});
+    vi.mocked(groupSpaceProcedure).mockImplementation(
+      async (_session, _group, _space, method) => {
+        if (method === "com.atproto.space.putRecord") return { uri: "role" };
+        throw new HostError(409, "SpaceAlreadyExists", "SpaceAlreadyExists");
+      },
+    );
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    expect(result.group.momentsSpace).toBe(
+      `at:space/${FAMILY}/social.grain.group.pool/self`,
+    );
+  });
+
+  it("treats a Space that appears after the role grant as created", async () => {
+    mockGroup({ moments: false, messenger: true });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({
+      value: { displayName: "Member", default: true },
+    });
+    vi.mocked(groupSpaceProcedure).mockImplementation(
+      async (_session, _group, _space, method) => {
+        if (method === "com.atproto.space.putRecord") return { uri: "role" };
+        const creates = vi
+          .mocked(groupSpaceProcedure)
+          .mock.calls.filter((call) => call[3] === "com.atproto.space.createSpace");
+        if (creates.length === 1) {
+          throw new Error("no role of yours may act as the group in this space");
+        }
+        throw new HostError(409, "SpaceAlreadyExists", "already exists");
+      },
+    );
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    expect(result.group.momentsSpace).toBe(
+      `at:space/${FAMILY}/social.grain.group.pool/self`,
+    );
+  });
+
+  it("reports a retry failure after granting space.create", async () => {
+    mockGroup({ moments: false, messenger: true });
+    vi.mocked(groupSpaceQuery).mockResolvedValue({
+      value: { displayName: "Member" },
+    });
+    vi.mocked(groupSpaceProcedure).mockImplementation(
+      async (_session, _group, _space, method) => {
+        if (method === "com.atproto.space.putRecord") return { uri: "role" };
+        throw new Error("no role of yours may make spaces");
+      },
+    );
+    const result = await ensureGroupSpaces(session(), {
+      did: FAMILY,
+      handle: "the-family.family-social-group-host.fly.dev",
+      name: "The Family",
+      description: "",
+      memberCount: 2,
+      kind: "famileo",
+      momentsSpace: null,
+      messengerSpace: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    expect(result.blockers[0]).toMatch(/may make spaces/);
   });
 
   it("creates a messenger-only group without a moments Space", async () => {

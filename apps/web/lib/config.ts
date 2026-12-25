@@ -4,11 +4,37 @@
  */
 
 /**
- * Bluesky currently advertises only transitional OAuth scopes.
- * `transition:generic` is required for PDS resource access, service auth, and Spaces.
- * Messenger messages are group Space records, so Bluesky chat is not requested.
+ * PDS resource access and group-host service auth still need `transition:generic`.
+ * Space writes are separate: the member PDS requires explicit `space:` grants.
+ * `authority=*` covers group Spaces the member belongs to. Inbox create needs
+ * `manage=create`. Collections are listed because those space types may not
+ * publish a default collection set. Messenger stays on group Space records.
  */
-export const ATPROTO_SCOPE = "atproto transition:generic";
+export const MOMENTS_SPACE_SCOPE =
+  "space:social.grain.group.pool?authority=*&skey=self&collection=social.grain.photo&collection=app.bsky.feed.post";
+export const MESSENGER_SPACE_SCOPE =
+  "space:social.kinspaces.community?authority=*&skey=chat&collection=social.kinspaces.chat.message&collection=social.grain.chat.message";
+export const INBOX_SPACE_SCOPE =
+  "space:org.atgrp.inbox?authority=self&skey=self&manage=create";
+
+export const ATPROTO_SCOPE = [
+  "atproto",
+  "transition:generic",
+  MOMENTS_SPACE_SCOPE,
+  MESSENGER_SPACE_SCOPE,
+  INBOX_SPACE_SCOPE,
+].join(" ");
+
+const REQUIRED_SCOPE_MARKERS = [
+  "transition:generic",
+  "space:social.grain.group.pool",
+  "space:social.kinspaces.community",
+  "space:org.atgrp.inbox",
+] as const;
+
+export function sessionHasRequiredScopes(scope: string): boolean {
+  return REQUIRED_SCOPE_MARKERS.every((marker) => scope.includes(marker));
+}
 export const OAUTH_CALLBACK_PATH = "/api/auth/callback";
 export const CLIENT_METADATA_PATH = "/oauth-client-metadata.json";
 export const JWKS_PATH = "/.well-known/jwks.json";

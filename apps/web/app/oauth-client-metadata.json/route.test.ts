@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ATPROTO_SCOPE } from "@/lib/config";
 import { GET } from "./route";
 
 describe("GET /oauth-client-metadata.json", () => {
@@ -7,7 +8,7 @@ describe("GET /oauth-client-metadata.json", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       redirect_uris: ["http://127.0.0.1:3000/api/auth/callback"],
-      scope: "atproto transition:generic",
+      scope: ATPROTO_SCOPE,
     });
   });
 });

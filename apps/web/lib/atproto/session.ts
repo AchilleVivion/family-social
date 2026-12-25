@@ -1,5 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { originFromRequest } from "@/lib/config";
+import { originFromRequest, sessionHasRequiredScopes } from "@/lib/config";
 import { getOAuthClient, readSavedSession } from "./client";
 import type { SignedInProfile } from "./session-data";
 
@@ -20,7 +20,7 @@ export class AuthRequiredError extends Error {
 export class ScopeError extends Error {
   status = 403;
   constructor(
-    message = "Sign out and sign in again so FamilySocial can read groups, Spaces, and messages.",
+    message = "Sign out and sign in again so FamilySocial can use group Spaces and messages.",
   ) {
     super(message);
     this.name = "ScopeError";
@@ -51,7 +51,7 @@ export async function restoreMemberSession(
 export async function requireMemberSession(request: Request): Promise<MemberSession> {
   const session = await restoreMemberSession(originFromRequest(request));
   if (!session) throw new AuthRequiredError();
-  if (!session.scope.includes("transition:generic")) {
+  if (!sessionHasRequiredScopes(session.scope)) {
     throw new ScopeError();
   }
   return session;
