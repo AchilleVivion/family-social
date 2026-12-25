@@ -9,9 +9,15 @@ vi.mock("@/lib/atproto/session", async () => {
 vi.mock("@/lib/family/groups", () => ({
   createFamilyGroup: vi.fn(),
 }));
-vi.mock("@/lib/family/host", () => ({
-  requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
-}));
+vi.mock("@/lib/family/host", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/family/host")>(
+    "@/lib/family/host",
+  );
+  return {
+    ...actual,
+    requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
+  };
+});
 
 import { requireMemberSession } from "@/lib/atproto/session";
 import { createFamilyGroup } from "@/lib/family/groups";
@@ -32,6 +38,22 @@ describe("POST /api/family/groups", () => {
       }),
     );
     expect(response.status).toBe(400);
+  });
+
+  it("returns an error when create fails", async () => {
+    vi.mocked(createFamilyGroup).mockRejectedValue(new Error("founders only"));
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/groups", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          displayName: "Cousins",
+          address: "cousins",
+          kind: "messenger-only",
+        }),
+      }),
+    );
+    expect(response.status).toBe(500);
   });
 
   it("creates a group", async () => {

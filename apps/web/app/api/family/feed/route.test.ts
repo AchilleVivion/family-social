@@ -54,6 +54,42 @@ describe("/api/family/feed", () => {
     expect(response.status).toBe(400);
   });
 
+  it("returns an error when the feed cannot load", async () => {
+    vi.mocked(loadFeed).mockRejectedValue(new Error("feed down"));
+    const response = await GET(
+      new Request("http://127.0.0.1:3000/api/family/feed?group=home"),
+    );
+    expect(response.status).toBe(500);
+  });
+
+  it("shares a photo without a caption", async () => {
+    vi.mocked(shareMoment).mockResolvedValue(undefined);
+    const form = new FormData();
+    form.set("group", "did:plc:abc");
+    form.set("photo", new File([Uint8Array.from([1, 2, 3])], "roast.png", { type: "image/png" }));
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/feed", {
+        method: "POST",
+        body: form,
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("returns an error when share fails", async () => {
+    vi.mocked(shareMoment).mockRejectedValue(new Error("share down"));
+    const form = new FormData();
+    form.set("group", "did:plc:abc");
+    form.set("caption", "Hello");
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/feed", {
+        method: "POST",
+        body: form,
+      }),
+    );
+    expect(response.status).toBe(500);
+  });
+
   it("shares a caption", async () => {
     vi.mocked(shareMoment).mockResolvedValue(undefined);
     const form = new FormData();

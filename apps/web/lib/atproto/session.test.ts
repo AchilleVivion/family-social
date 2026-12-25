@@ -78,6 +78,22 @@ describe("member session", () => {
     );
   });
 
+  it("treats a missing token scope as empty", async () => {
+    vi.mocked(readSavedSession).mockResolvedValue({
+      did: "did:plc:abc",
+      handle: "alice.bsky.social",
+      oauth: { dpopJwk: { kty: "EC" } } as never,
+    });
+    vi.mocked(getOAuthClient).mockResolvedValue({
+      restore: vi.fn().mockResolvedValue({
+        getTokenInfo: vi.fn().mockResolvedValue({}),
+      }),
+    } as never);
+    await expect(restoreMemberSession("http://127.0.0.1:3000")).resolves.toMatchObject({
+      scope: "",
+    });
+  });
+
   it("reads PDS JSON and service auth tokens", async () => {
     const fetchHandler = vi
       .fn()

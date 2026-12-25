@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JoseKey } from "@atproto/oauth-client-node";
-import { getGroupAuth, hostBlob, hostProcedure, hostQuery, requireGroupHostUrl } from "./host";
+import {
+  getGroupAuth,
+  groupSpaceProcedure,
+  hostBlob,
+  hostProcedure,
+  hostQuery,
+  requireGroupHostUrl,
+} from "./host";
 
 vi.mock("@/lib/atproto/session", () => ({
   getServiceAuthToken: vi.fn().mockResolvedValue("svc-token"),
@@ -96,5 +103,42 @@ describe("group host client", () => {
         "at:space/did:plc:abc/social.grain.group.pool/self",
       ),
     ).resolves.toMatchObject({ accessJwt: "group-token" });
+  });
+
+  it("creates a Space with the group token", async () => {
+    process.env.NEXT_PUBLIC_GROUP_HOST_URL =
+      "https://family-social-group-host.fly.dev";
+    const key = await JoseKey.generate(["ES256"], "host-dpop");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              did: "did:plc:abc",
+              accessJwt: "group-token",
+              pds: "https://family-social-group-host.fly.dev/",
+              collections: ["*"],
+              expiresAt: "2026-12-25T20:00:00.000Z",
+            }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ space: "at:space/did:plc:abc/social.grain.group.pool/self" }), {
+            status: 200,
+          }),
+        ),
+    );
+    await expect(
+      groupSpaceProcedure(
+        { did: "did:plc:me", dpopJwk: key.privateJwk } as never,
+        "did:plc:abc",
+        "at:space/did:plc:abc/social.grain.group.pool/self",
+        "com.atproto.space.createSpace",
+        { spaceType: "social.grain.group.pool", skey: "self" },
+      ),
+    ).resolves.toMatchObject({ space: expect.stringContaining("social.grain.group.pool") });
   });
 });

@@ -42,4 +42,18 @@ describe("DPoP helpers", () => {
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("does not retry when the host returns a normal error", async () => {
+    const key = await JoseKey.generate(["ES256"], "family-dpop");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await fetchWithDpop({
+      dpopJwk: key.privateJwk as Record<string, unknown>,
+      url: "https://example.test/xrpc/com.atproto.space.createSpace",
+    });
+    expect(response.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

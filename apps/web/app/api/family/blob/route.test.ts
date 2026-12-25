@@ -44,6 +44,20 @@ describe("GET /api/family/blob", () => {
     expect(response.status).toBe(500);
   });
 
+  it("reports when the host cannot serve the photo", async () => {
+    vi.mocked(requireMembership).mockResolvedValue({
+      did: "did:plc:x",
+      handle: "g",
+    });
+    vi.mocked(hostBlob).mockResolvedValue(new Response("missing", { status: 404 }));
+    const response = await GET(
+      new Request(
+        "http://127.0.0.1:3000/api/family/blob?group=did:plc:x&space=s&repo=r&cid=c",
+      ),
+    );
+    expect(response.status).toBe(404);
+  });
+
   it("proxies a member photo", async () => {
     vi.mocked(requireMembership).mockResolvedValue({
       did: "did:plc:x",
@@ -58,5 +72,25 @@ describe("GET /api/family/blob", () => {
       ),
     );
     expect(response.status).toBe(200);
+  });
+
+  it("defaults the photo content type when the host omits it", async () => {
+    vi.mocked(requireMembership).mockResolvedValue({
+      did: "did:plc:x",
+      handle: "g",
+    });
+    vi.mocked(hostBlob).mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: "img",
+      headers: { get: () => null },
+    } as never);
+    const response = await GET(
+      new Request(
+        "http://127.0.0.1:3000/api/family/blob?group=did:plc:x&space=s&repo=r&cid=c",
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/octet-stream");
   });
 });

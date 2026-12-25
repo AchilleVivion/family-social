@@ -31,6 +31,7 @@ describe("family lexicons", () => {
     });
     expect(parseChatId("nope")).toBeNull();
     expect(parseChatId("group:handle")).toBeNull();
+    expect(parseChatId("contact:handle")).toBeNull();
     expect(isMessengerOnlyDescription("FamilySocial messenger-only group")).toBe(
       true,
     );
