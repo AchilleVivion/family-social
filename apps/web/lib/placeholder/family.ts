@@ -68,84 +68,45 @@ export const signedInUser: PlaceholderUser = {
   initials: "AR",
 };
 
+function group(
+  id: GroupId,
+  name: string,
+  blurb: string,
+  memberCount: number,
+): PlaceholderGroup {
+  return { id, name, blurb, memberCount };
+}
+
+function conversationBlurb(kind: ChatKind) {
+  if (kind === "famileo-group") return "Group chat for the Famileo group";
+  if (kind === "messenger-group") return "Messenger-only group";
+  return "Direct message";
+}
+
+function conversation(
+  id: ChatId,
+  kind: ChatKind,
+  name: string,
+  initials: string,
+): Conversation {
+  return { id, kind, name, blurb: conversationBlurb(kind), initials };
+}
+
 export const groups: PlaceholderGroup[] = [
-  {
-    id: "family",
-    name: "The Family",
-    blurb: "Everyone on this group host",
-    memberCount: 12,
-  },
-  {
-    id: "maternal",
-    name: "Mom's side",
-    blurb: "Sample maternal relatives",
-    memberCount: 7,
-  },
-  {
-    id: "paternal",
-    name: "Dad's side",
-    blurb: "Sample paternal relatives",
-    memberCount: 6,
-  },
+  group("family", "The Family", "Everyone on this group host", 12),
+  group("maternal", "Mom's side", "Sample maternal relatives", 7),
+  group("paternal", "Dad's side", "Sample paternal relatives", 6),
 ];
 
 export const conversations: Conversation[] = [
-  {
-    id: "chat-family",
-    kind: "famileo-group",
-    name: "The Family",
-    blurb: "Group chat for the Famileo group",
-    initials: "TF",
-  },
-  {
-    id: "chat-maternal",
-    kind: "famileo-group",
-    name: "Mom's side",
-    blurb: "Group chat for the Famileo group",
-    initials: "MS",
-  },
-  {
-    id: "chat-paternal",
-    kind: "famileo-group",
-    name: "Dad's side",
-    blurb: "Group chat for the Famileo group",
-    initials: "DS",
-  },
-  {
-    id: "chat-cousins",
-    kind: "messenger-group",
-    name: "Cousins",
-    blurb: "Messenger-only group",
-    initials: "CU",
-  },
-  {
-    id: "chat-weekend",
-    kind: "messenger-group",
-    name: "Weekend plans",
-    blurb: "Messenger-only group",
-    initials: "WP",
-  },
-  {
-    id: "dm-june",
-    kind: "contact",
-    name: "Grandma June",
-    blurb: "Direct message",
-    initials: "GJ",
-  },
-  {
-    id: "dm-priya",
-    kind: "contact",
-    name: "Priya",
-    blurb: "Direct message",
-    initials: "PR",
-  },
-  {
-    id: "dm-leo",
-    kind: "contact",
-    name: "Leo",
-    blurb: "Direct message",
-    initials: "LE",
-  },
+  conversation("chat-family", "famileo-group", "The Family", "TF"),
+  conversation("chat-maternal", "famileo-group", "Mom's side", "MS"),
+  conversation("chat-paternal", "famileo-group", "Dad's side", "DS"),
+  conversation("chat-cousins", "messenger-group", "Cousins", "CU"),
+  conversation("chat-weekend", "messenger-group", "Weekend plans", "WP"),
+  conversation("dm-june", "contact", "Grandma June", "GJ"),
+  conversation("dm-priya", "contact", "Priya", "PR"),
+  conversation("dm-leo", "contact", "Leo", "LE"),
 ];
 
 const people = {
@@ -169,10 +130,9 @@ function moment(
   who: PersonKey,
   caption: string,
   when: string,
-  photoLabel: string,
-  photoFrom: string,
-  photoTo: string,
+  photo: readonly [label: string, from: string, to: string],
 ): Moment {
+  const [photoLabel, photoFrom, photoTo] = photo;
   return {
     id,
     groupId,
@@ -205,27 +165,31 @@ function chat(
   };
 }
 
+const pink = "#E0007A";
+const purple = "#9B4D9B";
+const blue = "#0033A0";
+
 export const moments: Moment[] = [
-  moment("m1", "family", "GJ", "Sunday roast is on. Come hungry, leave with leftovers.", "2 hours ago", "Sunday table", "#E0007A", "#9B4D9B"),
-  moment("m2", "family", "LE", "First snow of the year in the backyard. The dog is thrilled.", "Yesterday", "Backyard snow", "#0033A0", "#9B4D9B"),
-  moment("m3", "family", "PR", "Birthday candles, slightly crooked cake, everyone singing.", "Yesterday", "Birthday cake", "#E0007A", "#0033A0"),
-  moment("m4", "family", "UM", "Garden tomatoes finally turned. Sauce night this weekend.", "2 days ago", "Tomato vines", "#9B4D9B", "#E0007A"),
-  moment("m5", "family", "SA", "School concert. Front row, tissues ready.", "3 days ago", "School stage", "#0033A0", "#E0007A"),
-  moment("m6", "family", "NR", "Photo from the old album: the lake house, summer of '98.", "4 days ago", "Lake house", "#9B4D9B", "#0033A0"),
-  moment("m7", "family", "AR", "Walked the long path after dinner. Lights in every window.", "5 days ago", "Evening street", "#0033A0", "#E0007A"),
-  moment("m8", "family", "CM", "New puppy update: socks are no longer safe.", "Last week", "Puppy nap", "#E0007A", "#9B4D9B"),
-  moment("m9", "maternal", "AL", "Mom's side picnic. Same blanket, new cousins.", "3 hours ago", "Picnic blanket", "#9B4D9B", "#E0007A"),
-  moment("m10", "maternal", "GJ", "Jam jars cooling on the sill. Raspberry this year.", "Yesterday", "Jam jars", "#E0007A", "#9B4D9B"),
-  moment("m11", "maternal", "PR", "Drove up for tea. The kettle never really turns off here.", "2 days ago", "Kitchen tea", "#0033A0", "#9B4D9B"),
-  moment("m12", "maternal", "CM", "Found the recipe card in Grandma's handwriting.", "4 days ago", "Recipe card", "#9B4D9B", "#0033A0"),
-  moment("m13", "maternal", "AR", "Porch swing repaired. It still squeaks on the left chain.", "Last week", "Porch swing", "#0033A0", "#E0007A"),
-  moment("m14", "maternal", "AL", "Cousins choir practice in the living room. Loud and happy.", "Last week", "Living room", "#E0007A", "#0033A0"),
-  moment("m15", "paternal", "GE", "Workshop Saturday. Birdhouse number four this month.", "5 hours ago", "Workshop bench", "#0033A0", "#9B4D9B"),
-  moment("m16", "paternal", "UM", "Match on the radio, whole room leaning toward the speaker.", "Yesterday", "Radio night", "#9B4D9B", "#0033A0"),
-  moment("m17", "paternal", "SA", "Fishing at dawn. One fish, many stories already.", "3 days ago", "Dawn lake", "#0033A0", "#E0007A"),
-  moment("m18", "paternal", "LE", "Dad's side reunion photo. Someone always blinks.", "5 days ago", "Reunion steps", "#E0007A", "#0033A0"),
-  moment("m19", "paternal", "NR", "Train set is running again under the tree. Loop complete.", "Last week", "Train set", "#9B4D9B", "#E0007A"),
-  moment("m20", "paternal", "AR", "Helped Grandpa stack firewood. Hands smell like pine.", "Last week", "Firewood stack", "#0033A0", "#9B4D9B"),
+  moment("m1", "family", "GJ", "Sunday roast is on. Come hungry, leave with leftovers.", "2 hours ago", ["Sunday table", pink, purple]),
+  moment("m2", "family", "LE", "First snow of the year in the backyard. The dog is thrilled.", "Yesterday", ["Backyard snow", blue, purple]),
+  moment("m3", "family", "PR", "Birthday candles, slightly crooked cake, everyone singing.", "Yesterday", ["Birthday cake", pink, blue]),
+  moment("m4", "family", "UM", "Garden tomatoes finally turned. Sauce night this weekend.", "2 days ago", ["Tomato vines", purple, pink]),
+  moment("m5", "family", "SA", "School concert. Front row, tissues ready.", "3 days ago", ["School stage", blue, pink]),
+  moment("m6", "family", "NR", "Photo from the old album: the lake house, summer of '98.", "4 days ago", ["Lake house", purple, blue]),
+  moment("m7", "family", "AR", "Walked the long path after dinner. Lights in every window.", "5 days ago", ["Evening street", blue, pink]),
+  moment("m8", "family", "CM", "New puppy update: socks are no longer safe.", "Last week", ["Puppy nap", pink, purple]),
+  moment("m9", "maternal", "AL", "Mom's side picnic. Same blanket, new cousins.", "3 hours ago", ["Picnic blanket", purple, pink]),
+  moment("m10", "maternal", "GJ", "Jam jars cooling on the sill. Raspberry this year.", "Yesterday", ["Jam jars", pink, purple]),
+  moment("m11", "maternal", "PR", "Drove up for tea. The kettle never really turns off here.", "2 days ago", ["Kitchen tea", blue, purple]),
+  moment("m12", "maternal", "CM", "Found the recipe card in Grandma's handwriting.", "4 days ago", ["Recipe card", purple, blue]),
+  moment("m13", "maternal", "AR", "Porch swing repaired. It still squeaks on the left chain.", "Last week", ["Porch swing", blue, pink]),
+  moment("m14", "maternal", "AL", "Cousins choir practice in the living room. Loud and happy.", "Last week", ["Living room", pink, blue]),
+  moment("m15", "paternal", "GE", "Workshop Saturday. Birdhouse number four this month.", "5 hours ago", ["Workshop bench", blue, purple]),
+  moment("m16", "paternal", "UM", "Match on the radio, whole room leaning toward the speaker.", "Yesterday", ["Radio night", purple, blue]),
+  moment("m17", "paternal", "SA", "Fishing at dawn. One fish, many stories already.", "3 days ago", ["Dawn lake", blue, pink]),
+  moment("m18", "paternal", "LE", "Dad's side reunion photo. Someone always blinks.", "5 days ago", ["Reunion steps", pink, blue]),
+  moment("m19", "paternal", "NR", "Train set is running again under the tree. Loop complete.", "Last week", ["Train set", purple, pink]),
+  moment("m20", "paternal", "AR", "Helped Grandpa stack firewood. Hands smell like pine.", "Last week", ["Firewood stack", blue, purple]),
 ];
 
 export const seedMessages: ChatMessage[] = [
@@ -287,28 +251,16 @@ export function messagesForChat(id: ChatId): ChatMessage[] {
   return seedMessages.filter((item) => item.chatId === id);
 }
 
+function chatRecord<T>(valueFor: (id: ChatId) => T): Record<ChatId, T> {
+  return Object.fromEntries(
+    conversations.map((item) => [item.id, valueFor(item.id)]),
+  ) as Record<ChatId, T>;
+}
+
 export function emptyDrafts(): Record<ChatId, string> {
-  return {
-    "chat-family": "",
-    "chat-maternal": "",
-    "chat-paternal": "",
-    "chat-cousins": "",
-    "chat-weekend": "",
-    "dm-june": "",
-    "dm-priya": "",
-    "dm-leo": "",
-  };
+  return chatRecord(() => "");
 }
 
 export function seededThreads(): Record<ChatId, ChatMessage[]> {
-  return {
-    "chat-family": messagesForChat("chat-family"),
-    "chat-maternal": messagesForChat("chat-maternal"),
-    "chat-paternal": messagesForChat("chat-paternal"),
-    "chat-cousins": messagesForChat("chat-cousins"),
-    "chat-weekend": messagesForChat("chat-weekend"),
-    "dm-june": messagesForChat("dm-june"),
-    "dm-priya": messagesForChat("dm-priya"),
-    "dm-leo": messagesForChat("dm-leo"),
-  };
+  return chatRecord(messagesForChat);
 }

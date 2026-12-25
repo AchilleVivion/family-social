@@ -177,8 +177,8 @@ button {
 }
 
 .pane-left .avatar-warm {
-  background: rgb(255 255 255 / 16%);
-  color: white;
+  background: #1a47b8;
+  color: #ffffff;
 }
 
 .menu-nav,
@@ -221,9 +221,9 @@ button {
 
 .pane-left .menu-item,
 .pane-left .group-item {
-  background: rgb(255 255 255 / 8%);
-  border-color: rgb(255 255 255 / 22%);
-  color: white;
+  background: #0a3cb0;
+  border-color: #7ea0e0;
+  color: #ffffff;
 }
 
 .menu-item.is-selected,

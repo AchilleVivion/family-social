@@ -24,6 +24,9 @@ describe("placeholder family data", () => {
     expect(conversations.some((item) => item.id === "chat-cousins")).toBe(true);
     expect(conversations.some((item) => item.kind === "contact")).toBe(true);
     expect(conversationById("chat-weekend").name).toBe("Weekend plans");
+    expect(conversationById("chat-family").blurb).toMatch(/Famileo/);
+    expect(conversationById("chat-cousins").blurb).toMatch(/Messenger-only/);
+    expect(conversationById("dm-priya").blurb).toMatch(/Direct/);
   });
 
   it("returns group-scoped moments and chat-scoped messages", () => {
