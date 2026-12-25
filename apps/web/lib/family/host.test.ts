@@ -7,6 +7,7 @@ import {
   hostProcedure,
   hostQuery,
   requireGroupHostUrl,
+  resolveHostHandle,
 } from "./host";
 
 vi.mock("@/lib/atproto/session", () => ({
@@ -24,6 +25,32 @@ describe("group host client", () => {
 
   it("requires a configured host URL", () => {
     expect(() => requireGroupHostUrl()).toThrow(/NEXT_PUBLIC_GROUP_HOST_URL/);
+  });
+
+  it("resolves a group handle on the host", async () => {
+    process.env.NEXT_PUBLIC_GROUP_HOST_URL =
+      "https://family-social-group-host.fly.dev";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ did: "did:plc:group" }), { status: 200 }),
+      ),
+    );
+    await expect(resolveHostHandle("dm-abcd.family-social-group-host.fly.dev")).resolves.toBe(
+      "did:plc:group",
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("missing", { status: 400 })),
+    );
+    await expect(resolveHostHandle("missing.example")).resolves.toBeNull();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 })),
+    );
+    await expect(resolveHostHandle("empty.example")).resolves.toBeNull();
   });
 
   it("queries the host with service auth", async () => {

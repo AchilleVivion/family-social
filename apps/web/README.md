@@ -35,7 +35,7 @@ Sessions are encrypted cookies. Family posts are not stored on this server.
 
 Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console.
 
-The app requests `atproto transition:generic transition:chat.bsky`. Bluesky currently advertises those transitional scopes and does not advertise granular `space:` scopes. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS.
+The app requests `atproto transition:generic`. Bluesky currently advertises that transitional scope and does not advertise granular `space:` scopes. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messenger does not use Bluesky chat.
 
 Old sessions that only have the `atproto` login scope must sign in again.
 
@@ -46,5 +46,5 @@ Creating a group needs a founder account or a redeemed invite code (`describeSer
 - Left list: `org.atgrp.internal.getActorGroups` for the signed-in DID, Famileo groups only.
 - Home feed: moments from every Famileo group the user belongs to.
 - Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`.
-- Messenger: Famileo group chats, messenger-only groups (`FamilySocial messenger-only group` in the group description), follows, family members, and Bluesky DMs when `transition:chat.bsky` is granted.
+- Messenger: Famileo group chats and messenger-only groups (`FamilySocial messenger-only group` in the group description) read and write `social.kinspaces.chat.message` in that group's messenger Space. Contacts are follows and family members. Each contact pair gets its own two-person group (`FamilySocial contact chat` plus both DIDs) and messenger Space. Those contact groups stay off the Famileo list.
 - A user who is not in a group cannot load that group's feed, messages, or photo blobs.

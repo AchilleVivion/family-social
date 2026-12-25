@@ -78,7 +78,7 @@ family-social/
 3. **Vercel: Next.js** — import this repo, set **Root Directory** to `apps/web`, attach the app domain, set env from `.env.example` / `apps/web/.env.example`.
 4. **Wire ATProto OAuth** — personal login is in `apps/web`. Set `AUTH_SECRET` on Vercel, keep the public callback at `/api/auth/callback`, and allow Bluesky to fetch `/oauth-client-metadata.json`. Signed-in members load groups from the group host with PDS service auth.
 5. **Moments Space** — Famileo groups use `social.grain.group.pool` / `self`. Members write photos and posts to their PDS; the feed reads them through the host index.
-6. **Messenger Space** — each group gets `social.kinspaces.community` / `chat` for group messages. Messenger-only groups skip the moments Space.
+6. **Messenger Space** — each group gets `social.kinspaces.community` / `chat` for group messages. Messenger-only groups skip the moments Space. Contact chats are two-person groups with their own messenger Space. Messages are Space records, not Bluesky DMs, and this server does not store them.
 7. **Founder invite** — group-host 0.10.0 starts groups only for founders. Redeem an invite code, or add the test accounts as founders, before creating groups from the app. Invite test accounts into The Family and create the moments and messenger Spaces as a group admin if they are not already there.
 
 Do **not** treat early beta data as permanent; schedule backups of the Fly volume (`host.sqlite`, especially `host-secrets.json`).

@@ -2,12 +2,17 @@ import type { MemberSession } from "@/lib/atproto/session";
 import { pdsJson } from "@/lib/atproto/session";
 import { HostError, hostProcedure, hostQuery, groupSpaceProcedure } from "./host";
 import {
+  INBOX_SPACE_KEY,
+  INBOX_SPACE_TYPE,
+  INVITE_COLLECTION,
+  isContactChatDescription,
   isMessengerOnlyDescription,
   MESSENGER_ONLY_MARKER,
   MESSENGER_SPACE_KEY,
   MESSENGER_SPACE_TYPE,
   MOMENTS_SPACE_KEY,
   MOMENTS_SPACE_TYPE,
+  inboxSpaceUri,
   messengerSpaceUri,
   momentsSpaceUri,
 } from "./lexicons";
@@ -53,6 +58,7 @@ export function classifyGroup(opts: {
   momentsSpace: string | null;
   messengerSpace: string | null;
 }): GroupKind {
+  if (isContactChatDescription(opts.description)) return "messenger-only";
   if (isMessengerOnlyDescription(opts.description)) return "messenger-only";
   if (!opts.momentsSpace && opts.messengerSpace) return "messenger-only";
   return "famileo";
@@ -359,4 +365,72 @@ export async function createMemberSpaceRecord(
       record: { $type: collection, ...record },
     }),
   });
+}
+
+function alreadyExists(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return /SpaceAlreadyExists|already exists/i.test(error.message);
+}
+
+export async function ensureOwnInbox(session: MemberSession): Promise<void> {
+  try {
+    await pdsJson(session, "/xrpc/com.atproto.space.createSpace", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        spaceType: INBOX_SPACE_TYPE,
+        skey: INBOX_SPACE_KEY,
+        policy: {
+          $type: "com.atproto.memberspace.policy",
+          publicWrite: true,
+        },
+      }),
+    });
+  } catch (error) {
+    if (alreadyExists(error)) return;
+    throw error;
+  }
+}
+
+export async function inviteToGroup(
+  session: MemberSession,
+  groupDid: string,
+  inviteeDid: string,
+): Promise<void> {
+  const inbox = inboxSpaceUri(inviteeDid);
+  const createdAt = new Date();
+  const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+  await groupSpaceProcedure(session, groupDid, inbox, "com.atproto.space.createRecord", {
+    space: inbox,
+    repo: groupDid,
+    collection: INVITE_COLLECTION,
+    record: {
+      $type: INVITE_COLLECTION,
+      createdAt: createdAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      message: "FamilySocial contact chat",
+    },
+  });
+}
+
+export async function requestJoinGroup(
+  session: MemberSession,
+  groupDid: string,
+): Promise<{ status: string }> {
+  return hostProcedure<{ status: string }>(session, "org.atgrp.requestJoin", {
+    group: groupDid,
+  });
+}
+
+export async function listActorInvites(
+  session: MemberSession,
+): Promise<{ did: string; handle: string }[]> {
+  const page = await hostQuery<{
+    invites?: { group?: { did?: string; handle?: string } }[];
+  }>(session, "org.atgrp.internal.getActorInvites");
+  return (page.invites ?? [])
+    .map((invite) => invite.group)
+    .filter((group): group is { did: string; handle: string } =>
+      Boolean(group?.did && group.handle),
+    );
 }

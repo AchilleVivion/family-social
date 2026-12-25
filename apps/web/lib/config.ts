@@ -6,9 +6,9 @@
 /**
  * Bluesky currently advertises only transitional OAuth scopes.
  * `transition:generic` is required for PDS resource access, service auth, and Spaces.
- * `transition:chat.bsky` unlocks Bluesky DMs when the PDS allows them.
+ * Messenger messages are group Space records, so Bluesky chat is not requested.
  */
-export const ATPROTO_SCOPE = "atproto transition:generic transition:chat.bsky";
+export const ATPROTO_SCOPE = "atproto transition:generic";
 export const OAUTH_CALLBACK_PATH = "/api/auth/callback";
 export const CLIENT_METADATA_PATH = "/oauth-client-metadata.json";
 export const JWKS_PATH = "/.well-known/jwks.json";

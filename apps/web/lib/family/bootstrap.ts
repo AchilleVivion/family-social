@@ -1,12 +1,33 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { requireGroupHostUrl } from "./host";
 import { getActorSelf, loadMembershipGroups } from "./groups";
-import { conversationsFromGroups, listContacts, listFamilyMembersAsContacts } from "./chat";
-import type { FamilyBootstrap } from "./types";
+import {
+  conversationsFromGroups,
+  listContacts,
+  listFamilyMembersAsContacts,
+} from "./chat";
+import { listContactChatConversations, redeemContactInvites } from "./contacts";
+import type { Conversation, FamilyBootstrap } from "./types";
+
+function uniqueContacts(conversations: Conversation[]): Conversation[] {
+  const seen = new Set<string>();
+  const unique: Conversation[] = [];
+  for (const conversation of conversations) {
+    if (conversation.kind !== "contact" || !conversation.did) {
+      unique.push(conversation);
+      continue;
+    }
+    if (seen.has(conversation.did)) continue;
+    seen.add(conversation.did);
+    unique.push(conversation);
+  }
+  return unique;
+}
 
 export async function loadBootstrap(session: MemberSession): Promise<FamilyBootstrap> {
   const blockers: string[] = [];
   requireGroupHostUrl();
+  await redeemContactInvites(session);
   const groups = await loadMembershipGroups(session);
   let canCreateGroup = false;
   let inviteCodeRequired = true;
@@ -32,13 +53,13 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
 
   const contacts = await listContacts(session);
   const memberContacts = await listFamilyMembersAsContacts(session, groups);
-  const conversations = [
+  const chatContacts = await listContactChatConversations(session);
+  const conversations = uniqueContacts([
     ...conversationsFromGroups(groups),
     ...memberContacts,
-    ...contacts.conversations.filter(
-      (contact) => !memberContacts.some((member) => member.did === contact.did),
-    ),
-  ];
+    ...chatContacts,
+    ...contacts.conversations,
+  ]);
 
   return {
     groups,

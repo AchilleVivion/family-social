@@ -4,6 +4,7 @@ vi.mock("./host", () => ({
   hostQuery: vi.fn(),
   hostProcedure: vi.fn(),
   groupSpaceProcedure: vi.fn(),
+  resolveHostHandle: vi.fn(),
   requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
   HostError: class HostError extends Error {
     status: number;
@@ -38,7 +39,7 @@ function session() {
   return {
     did: "did:plc:me",
     handle: "me.bsky.social",
-    scope: "atproto transition:generic transition:chat.bsky",
+    scope: "atproto transition:generic",
     dpopJwk: {},
     oauth: { fetchHandler: vi.fn() },
   } as never;
@@ -150,24 +151,12 @@ describe("sharing and chat writes", () => {
     expect(pdsJson).toHaveBeenCalled();
   });
 
-  it("lists follows and Bluesky chats as contacts", async () => {
-    vi.mocked(pdsJson)
-      .mockResolvedValueOnce({
-        follows: [{ did: "did:plc:follow", handle: "follow.bsky.social", displayName: "Follow" }],
-      })
-      .mockResolvedValueOnce({
-        convos: [
-          {
-            id: "c1",
-            members: [
-              { did: "did:plc:me", handle: "me.bsky.social" },
-              { did: "did:plc:chat", handle: "chat.bsky.social", displayName: "Chat" },
-            ],
-          },
-        ],
-      });
+  it("lists follows as contacts", async () => {
+    vi.mocked(pdsJson).mockResolvedValueOnce({
+      follows: [{ did: "did:plc:follow", handle: "follow.bsky.social", displayName: "Follow" }],
+    });
     const result = await listContacts(session());
-    expect(result.conversations.map((item) => item.name)).toEqual(["Follow", "Chat"]);
+    expect(result.conversations.map((item) => item.name)).toEqual(["Follow"]);
   });
 
   it("includes caption posts in the feed", async () => {
@@ -224,14 +213,6 @@ describe("missing Spaces", () => {
 });
 
 describe("contact threads", () => {
-  it("asks for chat scope before opening a contact", async () => {
-    const thread = await loadThread(
-      { ...(session() as object), scope: "atproto transition:generic" } as never,
-      "contact:did:plc:them",
-    );
-    expect(thread.blockers[0]).toMatch(/transition:chat.bsky/);
-  });
-
   it("returns unknown chat for a bad id", async () => {
     await expect(loadThread(session(), "nope")).resolves.toEqual({
       messages: [],

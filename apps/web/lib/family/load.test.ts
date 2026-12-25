@@ -4,6 +4,7 @@ vi.mock("./host", () => ({
   hostQuery: vi.fn(),
   hostProcedure: vi.fn(),
   groupSpaceProcedure: vi.fn(),
+  resolveHostHandle: vi.fn(),
   requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
   HostError: class HostError extends Error {
     status: number;

@@ -9,11 +9,12 @@ export const MESSENGER_MESSAGE_COLLECTION = "social.kinspaces.chat.message";
 export const GRAIN_CHAT_MESSAGE_COLLECTION = "social.grain.chat.message";
 
 export const MESSENGER_ONLY_MARKER = "FamilySocial messenger-only group";
+export const CONTACT_CHAT_MARKER = "FamilySocial contact chat";
+export const INBOX_SPACE_TYPE = "org.atgrp.inbox";
+export const INBOX_SPACE_KEY = "self";
+export const INVITE_COLLECTION = "org.atgrp.invite";
 
 export const HOME_VIEW_ID = "home";
-
-export const BSKY_CHAT_AUD = "did:web:api.bsky.chat";
-export const BSKY_CHAT_PROXY = "did:web:api.bsky.chat#bsky_chat";
 
 export function spaceUri(did: string, spaceType: string, skey: string): string {
   return `at:space/${did}/${spaceType}/${skey}`;
@@ -51,4 +52,31 @@ export function parseChatId(
 
 export function isMessengerOnlyDescription(description: string | undefined): boolean {
   return Boolean(description?.includes(MESSENGER_ONLY_MARKER));
+}
+
+export function isContactChatDescription(description: string | undefined): boolean {
+  return Boolean(description?.includes(CONTACT_CHAT_MARKER));
+}
+
+export function contactChatDescription(didA: string, didB: string): string {
+  const [left, right] = [didA, didB].sort();
+  return `${CONTACT_CHAT_MARKER} ${left} ${right}`;
+}
+
+export function contactChatPeer(
+  description: string | undefined,
+  selfDid: string,
+): string | null {
+  if (!isContactChatDescription(description) || !description) return null;
+  const dids = description
+    .slice(description.indexOf(CONTACT_CHAT_MARKER) + CONTACT_CHAT_MARKER.length)
+    .trim()
+    .split(/\s+/)
+    .filter((value) => value.startsWith("did:"));
+  if (dids.length !== 2 || !dids.includes(selfDid)) return null;
+  return dids.find((did) => did !== selfDid) ?? null;
+}
+
+export function inboxSpaceUri(did: string): string {
+  return spaceUri(did, INBOX_SPACE_TYPE, INBOX_SPACE_KEY);
 }

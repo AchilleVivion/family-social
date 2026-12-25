@@ -22,6 +22,16 @@ describe("classifyGroup", () => {
     ).toBe("messenger-only");
   });
 
+  it("treats contact chats as messenger-only", () => {
+    expect(
+      classifyGroup({
+        description: "FamilySocial contact chat did:plc:a did:plc:b",
+        momentsSpace: null,
+        messengerSpace: null,
+      }),
+    ).toBe("messenger-only");
+  });
+
   it("treats remaining membership groups as Famileo", () => {
     expect(
       classifyGroup({

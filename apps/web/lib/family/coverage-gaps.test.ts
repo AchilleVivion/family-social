@@ -4,6 +4,7 @@ vi.mock("./host", () => ({
   hostQuery: vi.fn(),
   hostProcedure: vi.fn(),
   groupSpaceProcedure: vi.fn(),
+  resolveHostHandle: vi.fn(),
   requireGroupHostUrl: vi.fn(() => "https://family-social-group-host.fly.dev"),
   HostError: class HostError extends Error {
     status: number;
@@ -45,7 +46,7 @@ import {
 
 const FAMILY = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
-function session(scope = "atproto transition:generic transition:chat.bsky") {
+function session(scope = "atproto transition:generic") {
   return {
     did: "did:plc:me",
     handle: "me.bsky.social",
@@ -148,76 +149,19 @@ describe("coverage gaps for family data", () => {
     expect(data.blockers.join(" ")).toMatch(/Contacts from follows/);
   });
 
-  it("covers contact list fallbacks and duplicate chats", async () => {
-    vi.mocked(pdsJson)
-      .mockResolvedValueOnce({
-        follows: [{ did: "did:plc:them", handle: "them.bsky.social" }],
-      })
-      .mockRejectedValueOnce(new Error("chat down"));
-    const withChatError = await listContacts(session());
-    expect(withChatError.blockers[0]).toMatch(/Bluesky chat contacts/);
-
-    vi.mocked(pdsJson)
-      .mockResolvedValueOnce({ follows: [] })
-      .mockResolvedValueOnce({
-        convos: [
-          {
-            id: "c1",
-            members: [{ did: "did:plc:me" }, { did: "did:plc:solo" }],
-          },
-        ],
-      });
-    const listed = await listContacts(session());
-    expect(listed.conversations[0]?.name).toBe("did:plc:solo");
-  });
-
-  it("loads a contact thread through PDS chat and the chat service fallback", async () => {
-    vi.mocked(pdsJson)
-      .mockResolvedValueOnce({ convo: { id: "convo-1" } })
-      .mockResolvedValueOnce({
-        messages: [
-          { id: "m2", text: "later", sentAt: "2026-12-25T12:00:00.000Z", sender: { did: "did:plc:me" } },
-          { id: "m1", sender: { did: "did:plc:them" } },
-        ],
-      });
-    const thread = await loadThread(session(), "contact:did:plc:them");
-    expect(thread.messages).toHaveLength(2);
-
-    vi.mocked(pdsJson).mockRejectedValue(new Error("proxy failed"));
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ convo: { id: "convo-2" } }), { status: 200 }),
-        )
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ messages: [] }), { status: 200 }),
-        ),
-    );
-    await expect(loadThread(session(), "contact:did:plc:them")).resolves.toMatchObject({
-      messages: [],
+  it("covers contact list fallbacks", async () => {
+    vi.mocked(pdsJson).mockResolvedValueOnce({
+      follows: [{ did: "did:plc:them", handle: "them.bsky.social" }],
     });
+    const listed = await listContacts(session());
+    expect(listed.conversations[0]?.name).toBe("them.bsky.social");
+
+    vi.mocked(pdsJson).mockRejectedValueOnce("nope");
+    const failed = await listContacts(session());
+    expect(failed.blockers[0]).toMatch(/Contacts from follows/);
   });
 
-  it("reports contact thread failures from the chat service", async () => {
-    vi.mocked(pdsJson).mockRejectedValue(new Error("proxy failed"));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "AuthMissing" }), { status: 401 }),
-      ),
-    );
-    const thread = await loadThread(session(), "contact:did:plc:them");
-    expect(thread.blockers[0]).toMatch(/could not load/);
-  });
-
-  it("sends a contact chat message", async () => {
-    vi.mocked(pdsJson)
-      .mockResolvedValueOnce({ convo: { id: "convo-1" } })
-      .mockResolvedValueOnce({});
-    await sendChatMessage(session(), "contact:did:plc:them", "Hi");
-    expect(pdsJson).toHaveBeenCalled();
+  it("rejects an unknown chat when sending", async () => {
     await expect(sendChatMessage(session(), "nope", "Hi")).rejects.toThrow(/Unknown chat/);
   });
 

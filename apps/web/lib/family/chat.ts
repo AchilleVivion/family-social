@@ -1,6 +1,7 @@
 import type { MemberSession } from "@/lib/atproto/session";
-import { getServiceAuthToken, pdsJson } from "@/lib/atproto/session";
+import { pdsJson } from "@/lib/atproto/session";
 import { authorName } from "./authors";
+import { ensureContactChat } from "./contacts";
 import {
   createMemberSpaceRecord,
   ensureGroupSpaces,
@@ -10,12 +11,11 @@ import {
   requireMembership,
 } from "./groups";
 import {
-  BSKY_CHAT_AUD,
-  BSKY_CHAT_PROXY,
   GRAIN_CHAT_MESSAGE_COLLECTION,
   MESSENGER_MESSAGE_COLLECTION,
   contactChatId,
   groupChatId,
+  isContactChatDescription,
   parseChatId,
 } from "./lexicons";
 import { formatWhen, initialsFromName } from "./time";
@@ -27,13 +27,15 @@ function messageText(value: Record<string, unknown>): string {
 }
 
 export function conversationsFromGroups(groups: FamilyGroup[]): Conversation[] {
-  return groups.map((group) => ({
-    id: groupChatId(group.did),
-    kind: group.kind === "famileo" ? "famileo-group" : "messenger-group",
-    name: group.name,
-    handle: group.handle,
-    groupDid: group.did,
-  }));
+  return groups
+    .filter((group) => !isContactChatDescription(group.description))
+    .map((group) => ({
+      id: groupChatId(group.did),
+      kind: group.kind === "famileo" ? "famileo-group" : "messenger-group",
+      name: group.name,
+      handle: group.handle,
+      groupDid: group.did,
+    }));
 }
 
 export async function listContacts(
@@ -41,7 +43,6 @@ export async function listContacts(
 ): Promise<{ conversations: Conversation[]; blockers: string[] }> {
   const conversations: Conversation[] = [];
   const blockers: string[] = [];
-  const seen = new Set<string>();
 
   try {
     const follows = await pdsJson<{
@@ -51,7 +52,6 @@ export async function listContacts(
       `/xrpc/app.bsky.graph.getFollows?actor=${encodeURIComponent(session.did)}&limit=100`,
     );
     for (const follow of follows.follows ?? []) {
-      seen.add(follow.did);
       conversations.push({
         id: contactChatId(follow.did),
         kind: "contact",
@@ -65,41 +65,6 @@ export async function listContacts(
       error instanceof Error
         ? `Contacts from follows are unavailable: ${error.message}`
         : "Contacts from follows are unavailable.",
-    );
-  }
-
-  if (session.scope.includes("transition:chat.bsky")) {
-    try {
-      const convos = await pdsJson<{
-        convos?: {
-          id: string;
-          members?: { did: string; handle?: string; displayName?: string }[];
-        }[];
-      }>(session, "/xrpc/chat.bsky.convo.listConvos", {
-        headers: { "atproto-proxy": BSKY_CHAT_PROXY },
-      });
-      for (const convo of convos.convos ?? []) {
-        const other = convo.members?.find((member) => member.did !== session.did);
-        if (!other || seen.has(other.did)) continue;
-        seen.add(other.did);
-        conversations.push({
-          id: contactChatId(other.did),
-          kind: "contact",
-          name: other.displayName || other.handle || other.did,
-          handle: other.handle,
-          did: other.did,
-        });
-      }
-    } catch (error) {
-      blockers.push(
-        error instanceof Error
-          ? `Bluesky chat contacts are unavailable: ${error.message}`
-          : "Bluesky chat contacts are unavailable.",
-      );
-    }
-  } else {
-    blockers.push(
-      "Bluesky DMs need the transition:chat.bsky OAuth scope. Sign in again if chats are missing.",
     );
   }
 
@@ -117,17 +82,28 @@ async function loadGroupThread(
   if (!group) {
     return { messages: [], blockers: ["You are not a member of that group."] };
   }
+  return loadReadyGroupThread(session, chatId, group);
+}
+
+async function loadReadyGroupThread(
+  session: MemberSession,
+  chatId: string,
+  group: FamilyGroup,
+  extraBlockers: string[] = [],
+): Promise<ThreadResponse> {
   const ensured = await ensureGroupSpaces(session, group);
   const ready = ensured.group;
   if (!ready.messengerSpace) {
     return {
       messages: [],
-      blockers:
-        ensured.blockers.length > 0
+      blockers: [
+        ...extraBlockers,
+        ...(ensured.blockers.length > 0
           ? ensured.blockers
           : [
               `${ready.name} has no messenger Space. group-host 0.10.0 createSpace needs an admin group token.`,
-            ],
+            ]),
+      ],
     };
   }
 
@@ -152,6 +128,7 @@ async function loadGroupThread(
     return {
       messages: [],
       blockers: [
+        ...extraBlockers,
         ...ensured.blockers,
         error instanceof Error
           ? `Could not read messages in ${ready.name}: ${error.message}`
@@ -182,44 +159,7 @@ async function loadGroupThread(
       mine: record.repo === session.did,
     });
   }
-  return { messages, blockers: ensured.blockers };
-}
-
-async function chatFetch<T>(
-  session: MemberSession,
-  method: string,
-  params: Record<string, string> = {},
-  body?: unknown,
-): Promise<T> {
-  const search = new URLSearchParams(params);
-  const path = `/xrpc/${method}${search.size ? `?${search}` : ""}` as `/${string}`;
-  try {
-    return await pdsJson<T>(session, path, {
-      method: body ? "POST" : "GET",
-      headers: {
-        "atproto-proxy": BSKY_CHAT_PROXY,
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    const token = await getServiceAuthToken(session, BSKY_CHAT_AUD, method);
-    const url = `https://api.bsky.chat/xrpc/${method}${search.size ? `?${search}` : ""}`;
-    const response = await fetch(url, {
-      method: body ? "POST" : "GET",
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/json",
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = (await response.json()) as T & { message?: string; error?: string };
-    if (!response.ok) {
-      throw new Error(data.message || data.error || "Bluesky chat request failed.");
-    }
-    return data;
-  }
+  return { messages, blockers: [...extraBlockers, ...ensured.blockers] };
 }
 
 async function loadContactThread(
@@ -227,53 +167,11 @@ async function loadContactThread(
   chatId: string,
   did: string,
 ): Promise<ThreadResponse> {
-  if (!session.scope.includes("transition:chat.bsky")) {
-    return {
-      messages: [],
-      blockers: [
-        "Opening a contact chat needs Bluesky chat access (transition:chat.bsky) on the signed-in session.",
-      ],
-    };
+  const contact = await ensureContactChat(session, did);
+  if (!contact.group) {
+    return { messages: [], blockers: contact.blockers };
   }
-  try {
-    const convo = await chatFetch<{ convo: { id: string } }>(
-      session,
-      "chat.bsky.convo.getConvoForMembers",
-      { members: did },
-    );
-    const page = await chatFetch<{
-      messages?: {
-        id: string;
-        text?: string;
-        sentAt?: string;
-        sender?: { did: string };
-      }[];
-    }>(session, "chat.bsky.convo.getMessages", { convoId: convo.convo.id, limit: "100" });
-    const authors = new Map<string, string>();
-    const messages: ChatMessage[] = [];
-    for (const item of [...(page.messages ?? [])].reverse()) {
-      const sender = item.sender?.did ?? "";
-      messages.push({
-        id: item.id,
-        chatId,
-        author: await authorName(sender, authors),
-        authorDid: sender,
-        text: item.text ?? "",
-        when: formatWhen(item.sentAt),
-        mine: sender === session.did,
-      });
-    }
-    return { messages, blockers: [] };
-  } catch (error) {
-    return {
-      messages: [],
-      blockers: [
-        error instanceof Error
-          ? `Bluesky chat could not load this conversation: ${error.message}`
-          : "Bluesky chat could not load this conversation.",
-      ],
-    };
-  }
+  return loadReadyGroupThread(session, chatId, contact.group, contact.blockers);
 }
 
 export async function loadThread(
@@ -290,6 +188,29 @@ export async function loadThread(
   return loadContactThread(session, chatId, parsed.did);
 }
 
+async function sendGroupMessage(
+  session: MemberSession,
+  group: FamilyGroup,
+  text: string,
+  extraBlockers: string[] = [],
+): Promise<void> {
+  const ensured = await ensureGroupSpaces(session, group);
+  const ready = ensured.group;
+  if (!ready.messengerSpace) {
+    throw new Error(
+      extraBlockers[0] ||
+        ensured.blockers[0] ||
+        "This group has no messenger Space.",
+    );
+  }
+  await createMemberSpaceRecord(
+    session,
+    ready.messengerSpace,
+    MESSENGER_MESSAGE_COLLECTION,
+    { text, createdAt: new Date().toISOString() },
+  );
+}
+
 export async function sendChatMessage(
   session: MemberSession,
   chatId: string,
@@ -302,31 +223,17 @@ export async function sendChatMessage(
     const groups = await loadMembershipGroups(session);
     const group = groups.find((item) => item.did === parsed.did);
     if (!group) throw new Error("You are not a member of that group.");
-    const ensured = await ensureGroupSpaces(session, group);
-    const ready = ensured.group;
-    if (!ready.messengerSpace) {
-      throw new Error(
-        ensured.blockers[0] || "This group has no messenger Space.",
-      );
-    }
-    await createMemberSpaceRecord(
-      session,
-      ready.messengerSpace,
-      MESSENGER_MESSAGE_COLLECTION,
-      { text, createdAt: new Date().toISOString() },
-    );
+    await sendGroupMessage(session, group, text);
     return;
   }
 
-  const convo = await chatFetch<{ convo: { id: string } }>(
-    session,
-    "chat.bsky.convo.getConvoForMembers",
-    { members: parsed.did },
-  );
-  await chatFetch(session, "chat.bsky.convo.sendMessage", {}, {
-    convoId: convo.convo.id,
-    message: { text },
-  });
+  const contact = await ensureContactChat(session, parsed.did);
+  if (!contact.group) {
+    throw new Error(
+      contact.blockers[0] || "Could not open a messenger Space for this contact.",
+    );
+  }
+  await sendGroupMessage(session, contact.group, text, contact.blockers);
 }
 
 export async function listFamilyMembersAsContacts(
@@ -336,6 +243,7 @@ export async function listFamilyMembersAsContacts(
   const conversations: Conversation[] = [];
   const seen = new Set<string>([session.did]);
   for (const group of groups) {
+    if (isContactChatDescription(group.description)) continue;
     try {
       const members = await listMembers(session, group.did);
       for (const member of members) {

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  contactChatDescription,
   contactChatId,
+  contactChatPeer,
   groupChatId,
+  inboxSpaceUri,
+  isContactChatDescription,
   isMessengerOnlyDescription,
   messengerSpaceUri,
   momentsSpaceUri,
@@ -36,5 +40,17 @@ describe("family lexicons", () => {
       true,
     );
     expect(isMessengerOnlyDescription("Famileo")).toBe(false);
+  });
+
+  it("identifies contact chat descriptions and peers", () => {
+    const description = contactChatDescription("did:plc:b", "did:plc:a");
+    expect(description).toBe("FamilySocial contact chat did:plc:a did:plc:b");
+    expect(isContactChatDescription(description)).toBe(true);
+    expect(contactChatPeer(description, "did:plc:a")).toBe("did:plc:b");
+    expect(contactChatPeer(description, "did:plc:other")).toBeNull();
+    expect(contactChatPeer("Famileo", "did:plc:a")).toBeNull();
+    expect(contactChatPeer(undefined, "did:plc:a")).toBeNull();
+    expect(contactChatPeer("FamilySocial contact chat did:plc:a did:plc:a", "did:plc:a")).toBeNull();
+    expect(inboxSpaceUri("did:plc:a")).toBe("at:space/did:plc:a/org.atgrp.inbox/self");
   });
 });

@@ -16,6 +16,15 @@ export class HostError extends Error {
   }
 }
 
+export async function resolveHostHandle(handle: string): Promise<string | null> {
+  const host = requireGroupHostUrl();
+  const url = `${host}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`;
+  const response = await fetch(url, { headers: { accept: "application/json" } });
+  if (!response.ok) return null;
+  const data = (await response.json()) as { did?: string };
+  return data.did?.startsWith("did:") ? data.did : null;
+}
+
 export function requireGroupHostUrl(): string {
   const host = getGroupHostUrl();
   if (!host) {
