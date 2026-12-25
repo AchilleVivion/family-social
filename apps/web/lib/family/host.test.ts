@@ -108,7 +108,7 @@ describe("group host client", () => {
   it("creates a Space with the group token", async () => {
     process.env.NEXT_PUBLIC_GROUP_HOST_URL =
       "https://family-social-group-host.fly.dev";
-    const key = await JoseKey.generate(["ES256"], "host-dpop");
+    const key = await JoseKey.generate(["ES256K"], "host-dpop");
     vi.stubGlobal(
       "fetch",
       vi

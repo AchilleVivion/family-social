@@ -17,6 +17,48 @@ describe("DPoP helpers", () => {
       accessToken: "token",
     });
     expect(proof.split(".")).toHaveLength(3);
+    const header = JSON.parse(
+      Buffer.from(proof.split(".")[0] ?? "", "base64url").toString(),
+    ) as { alg: string; jwk: { crv?: string; d?: string } };
+    expect(header.alg).toBe("ES256");
+    expect(header.jwk.crv).toBe("P-256");
+    expect(header.jwk.d).toBeUndefined();
+  });
+
+  it("signs Bluesky OAuth DPoP keys that use ES256K", async () => {
+    const key = await JoseKey.generate(["ES256K"], "family-dpop-k");
+    const proof = await createDpopProof({
+      dpopJwk: key.privateJwk as Record<string, unknown>,
+      method: "POST",
+      url: "https://family-social-group-host.fly.dev/xrpc/org.atgrp.internal.getGroupAuth",
+      accessToken: "svc",
+    });
+    const header = JSON.parse(
+      Buffer.from(proof.split(".")[0] ?? "", "base64url").toString(),
+    ) as { alg: string; jwk: { crv?: string } };
+    expect(header.alg).toBe("ES256K");
+    expect(header.jwk.crv).toBe("secp256k1");
+  });
+
+  it("honors an explicit JWK alg and rejects a key that cannot sign", async () => {
+    const key = await JoseKey.generate(["ES256"], "family-dpop-alg");
+    const proof = await createDpopProof({
+      dpopJwk: { ...(key.privateJwk as Record<string, unknown>), alg: "ES256" },
+      method: "GET",
+      url: "https://example.test/xrpc/ping",
+    });
+    const header = JSON.parse(
+      Buffer.from(proof.split(".")[0] ?? "", "base64url").toString(),
+    ) as { alg: string };
+    expect(header.alg).toBe("ES256");
+
+    await expect(
+      createDpopProof({
+        dpopJwk: { kty: "oct", k: "AAAAAAAAAAAAAAAAAAAAAA", alg: "HS256" },
+        method: "GET",
+        url: "https://example.test/xrpc/ping",
+      }),
+    ).rejects.toThrow(/cannot sign|public half|Invalid JWK|Unable to create JWT/);
   });
 
   it("retries once when the host asks for a DPoP nonce", async () => {

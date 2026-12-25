@@ -1,8 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
 import { JoseKey } from "@atproto/oauth-client-node";
 
+const DPOP_SIGNING_ALGS = ["ES256K", "ES256", "ES384", "ES512"] as const;
+
 function sha256Base64Url(value: string): string {
   return createHash("sha256").update(value).digest("base64url");
+}
+
+function dpopSigningAlg(key: JoseKey): string {
+  if (key.alg && key.algorithms.includes(key.alg)) return key.alg;
+  const found = DPOP_SIGNING_ALGS.find((alg) => key.algorithms.includes(alg));
+  if (!found) {
+    throw new Error("The DPoP key cannot sign a proof.");
+  }
+  return found;
 }
 
 export async function createDpopProof(opts: {
@@ -13,8 +24,10 @@ export async function createDpopProof(opts: {
   accessToken?: string;
 }): Promise<string> {
   const key = await JoseKey.fromJWK(opts.dpopJwk);
-  const publicJwk = { ...key.publicJwk } as Record<string, unknown>;
-  delete publicJwk.d;
+  const jwk = key.bareJwk;
+  if (!jwk) {
+    throw new Error("The DPoP key is missing its public half.");
+  }
   const payload: Record<string, unknown> = {
     jti: randomBytes(16).toString("hex"),
     htm: opts.method.toUpperCase(),
@@ -26,8 +39,8 @@ export async function createDpopProof(opts: {
   return key.createJwt(
     {
       typ: "dpop+jwt",
-      alg: (publicJwk.alg as string) || "ES256",
-      jwk: publicJwk,
+      alg: dpopSigningAlg(key),
+      jwk,
     },
     payload,
   );
