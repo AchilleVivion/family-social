@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { originFromRequest, redirectUriForOrigin } from "@/lib/config";
 import { beginAtprotoOAuth } from "@/lib/atproto/oauth";
 
 /**
- * POST /api/auth/login — stub entry for ATProto OAuth.
+ * POST /api/auth/login — start ATProto OAuth against the member PDS / Bluesky.
  * Body: { handle: string }
  */
 export async function POST(request: Request) {
@@ -18,22 +19,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "handle is required" }, { status: 400 });
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const origin = originFromRequest(request);
   const result = await beginAtprotoOAuth({
     handleOrDid: handle,
-    redirectUri: `${appUrl}/api/auth/callback`,
+    redirectUri: redirectUriForOrigin(origin),
     state: crypto.randomUUID(),
   });
 
   if ("error" in result) {
-    return NextResponse.json(
-      {
-        ok: false,
-        todo: true,
-        error: result.error,
-      },
-      { status: 501 },
-    );
+    return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true, authorizeUrl: result.authorizeUrl });

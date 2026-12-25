@@ -1,34 +1,36 @@
 import { NextResponse } from "next/server";
+import { originFromRequest } from "@/lib/config";
 import { completeAtprotoOAuth } from "@/lib/atproto/oauth";
 
 /**
- * GET /api/auth/callback — ATProto OAuth redirect target (stub).
+ * GET /api/auth/callback — ATProto OAuth redirect target.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
+  const origin = originFromRequest(request);
+  const home = new URL("/", origin);
   const error = url.searchParams.get("error");
 
   if (error) {
-    return NextResponse.json({ ok: false, error }, { status: 400 });
+    home.searchParams.set("auth_error", error);
+    return NextResponse.redirect(home);
   }
 
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
   if (!code || !state) {
-    return NextResponse.json(
-      { ok: false, error: "Missing code or state", todo: true },
-      { status: 400 },
-    );
+    home.searchParams.set("auth_error", "missing_code");
+    return NextResponse.redirect(home);
   }
 
-  const session = await completeAtprotoOAuth({ code, state });
+  const session = await completeAtprotoOAuth({
+    params: url.searchParams,
+    origin,
+  });
   if ("error" in session) {
-    return NextResponse.json(
-      { ok: false, todo: true, error: session.error },
-      { status: 501 },
-    );
+    home.searchParams.set("auth_error", "login_failed");
+    return NextResponse.redirect(home);
   }
 
-  // TODO: set session cookie and redirect to /
-  return NextResponse.json({ ok: true, did: session.did, handle: session.handle });
+  return NextResponse.redirect(home);
 }

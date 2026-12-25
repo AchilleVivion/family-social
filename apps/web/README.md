@@ -1,8 +1,8 @@
 # FamilySocial web (`apps/web`)
 
-Next.js App Router (TypeScript) front model for the family moments + messenger UI.
+Next.js App Router (TypeScript) UI for the family moments + messenger app.
 
-The home page is a responsive placeholder: left menu and Famileo groups, center moments feed, right messenger. Feed group selection and messenger chat selection are independent. The messenger lists matching Famileo group chats, messenger-only groups, and contacts. Wide layouts show three panels; phones use bottom tabs. Content is local sample data — no live OAuth, group-host, or messenger backend.
+The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, the left panel shows the real signed-in handle. Groups, the moments feed, and messenger stay placeholder sample data.
 
 ## Run locally
 
@@ -13,13 +13,7 @@ npm install
 npm run dev
 ```
 
-Or:
-
-```sh
-cd apps/web
-npm install
-npm run dev
-```
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). ATProto loopback OAuth requires `127.0.0.1`, not `localhost`.
 
 Copy `.env.example` to `.env.local` and fill values when ready.
 
@@ -27,9 +21,13 @@ Copy `.env.example` to `.env.local` and fill values when ready.
 
 - Import the **family-social** monorepo.
 - Set **Root Directory** to `apps/web`.
-- Attach the app domain (Achille).
-- Do not deploy until ATProto OAuth redirect URIs match the production URL.
+- Set `AUTH_SECRET` (session cookie encryption).
+- Optional: `ATPROTO_PRIVATE_KEY` (ES256 private JWK) for a confidential client.
+- Attach the app domain (Achille). Bluesky must be able to fetch `/oauth-client-metadata.json` on that public origin.
+- Preview deploys use the deployment host as `client_id`. Vercel Deployment Protection can block that fetch until a bypass or public preview is set.
+
+Sessions are encrypted cookies. Family posts are not stored on this server.
 
 ## Auth status
 
-ATProto OAuth is **stubbed** (`lib/atproto/oauth.ts`, `/api/auth/*`). Wire personal OAuth, then group OAuth against `NEXT_PUBLIC_GROUP_HOST_URL`.
+Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console. Group OAuth against `NEXT_PUBLIC_GROUP_HOST_URL` (or `NEXT_PUBLIC_GROUP_HOST_URL_DEV` until a custom domain) is a later step.

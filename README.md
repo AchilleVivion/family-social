@@ -76,7 +76,7 @@ family-social/
 1. **Domains** — pick hostnames (e.g. app → Vercel, groups → Fly) and point DNS when ready. Until then, group-host and console sign-in are `https://family-social-group-host.fly.dev`.
 2. **Fly: group-host** — follow [`deploy/group-host/README.md`](deploy/group-host/README.md). Console sign-in is `https://family-social-group-host.fly.dev`; set `CONSOLE_URL` to that same origin. Do not use the unused `family-social-group-console` app. Create “The Family” group; invite 2–3 test accounts.
 3. **Vercel: Next.js** — import this repo, set **Root Directory** to `apps/web`, attach the app domain, set env from `.env.example` / `apps/web/.env.example`.
-4. **Wire ATProto OAuth** — replace the stub in `apps/web` (personal OAuth → group roles). Set OAuth redirect URIs to the real app URL.
+4. **Wire ATProto OAuth** — personal login is in `apps/web`. Set `AUTH_SECRET` on Vercel, keep the public callback at `/api/auth/callback`, and allow Bluesky to fetch `/oauth-client-metadata.json`. Group OAuth / roles come later.
 5. **Moments Space** — photo+caption lexicon, upload blob → space record → feed.
 6. **Messenger Space** — second modality Space after moments works.
 

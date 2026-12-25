@@ -1,5 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function mockSignedIn(page: Page) {
+  await page.route("**/api/auth/session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        signedIn: true,
+        did: "did:plc:testfamily",
+        handle: "alex.bsky.social",
+      }),
+    });
+  });
+}
+
 function feedGroups(page: Page) {
   return page.getByRole("complementary", { name: "Menu and groups" });
 }
@@ -20,11 +34,23 @@ async function backToChats(page: Page) {
   await expect(page.getByTestId("message-list")).toBeHidden();
 }
 
-test("desktop shows three panels and a messenger list", async ({ page }) => {
+test("signed-out visitors see the Atmosphere login screen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "FamilySocial" })).toBeVisible();
+  await expect(page.getByLabel("Handle")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Atmosphere" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Menu and groups" })).toHaveCount(0);
+});
+
+test("desktop shows three panels and a messenger list", async ({ page }) => {
+  await mockSignedIn(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "FamilySocial" })).toBeVisible();
+  await expect(page.getByText("@alex.bsky.social")).toBeVisible();
   await expect(feedGroups(page).getByRole("button", { name: /The Family/ })).toBeVisible();
   await expect(feedGroups(page).getByRole("button", { name: /Mom's side/ })).toBeVisible();
   await expect(feedGroups(page).getByRole("button", { name: /Dad's side/ })).toBeVisible();
@@ -36,6 +62,7 @@ test("desktop shows three panels and a messenger list", async ({ page }) => {
 });
 
 test("switching Famileo groups updates only the feed", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
@@ -53,6 +80,7 @@ test("switching Famileo groups updates only the feed", async ({ page }) => {
 });
 
 test("messenger chats change independently of the feed", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
@@ -72,11 +100,15 @@ test("messenger chats change independently of the feed", async ({ page }) => {
 });
 
 test("menu items open placeholder profile and settings", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
   await page.getByRole("button", { name: "Profile" }).click();
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(
+    page.getByTestId("moments-feed").getByText("@alex.bsky.social"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -87,6 +119,7 @@ test("menu items open placeholder profile and settings", async ({ page }) => {
 });
 
 test("messenger composer adds a local placeholder message", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
@@ -97,6 +130,7 @@ test("messenger composer adds a local placeholder message", async ({ page }) => 
 });
 
 test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
@@ -130,6 +164,7 @@ test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ pa
 });
 
 test("portrait tablet messenger opens a chat over the list", async ({ page }) => {
+  await mockSignedIn(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/");
 
