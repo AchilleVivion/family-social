@@ -2,7 +2,7 @@
 
 Next.js App Router (TypeScript) front model for the family moments + messenger UI.
 
-The home page is a responsive placeholder: left menu and groups, center Famileo-like feed, right messenger. Wide layouts show three panels; phones use bottom tabs. Content is local sample data — no live OAuth, group-host, or messenger backend.
+The home page is a responsive placeholder: left menu and Famileo groups, center moments feed, right messenger. Feed group selection and messenger chat selection are independent. The messenger lists matching Famileo group chats, messenger-only groups, and contacts. Wide layouts show three panels; phones use bottom tabs. Content is local sample data — no live OAuth, group-host, or messenger backend.
 
 ## Run locally
 

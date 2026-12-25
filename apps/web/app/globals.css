@@ -1,21 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --paper: #f4efe6;
-  --surface: #fffdf8;
-  --ink: #2c2416;
-  --muted: #6f6454;
-  --line: #e4d9c8;
-  --accent: #b8501d;
-  --accent-soft: #f3e0d2;
-  --mine: #ead7c4;
-  --shadow: 0 8px 24px rgb(44 36 22 / 8%);
+  --pink: #e0007a;
+  --purple: #9b4d9b;
+  --blue: #0033a0;
+  --pink-soft: #fde6f2;
+  --purple-soft: #f4eaf4;
+  --blue-soft: #e7ecf8;
+  --paper: #f7f1f8;
+  --surface: #ffffff;
+  --ink: #1b1430;
+  --muted: #5c5470;
+  --line: #e3d5ea;
+  --accent: var(--pink);
+  --accent-soft: var(--pink-soft);
+  --mine: #f6d4ea;
+  --shadow: 0 8px 24px rgb(27 20 48 / 10%);
+  --on-blue: #ffffff;
+  --on-blue-muted: #d5ddf5;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --phone-top: 3.5rem;
-  --phone-tabs: 3.75rem;
 }
 
 * {
@@ -75,13 +81,18 @@ button {
   display: flex;
 }
 
-.pane-left,
+.pane-left {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
 .pane-right {
-  background: #faf6ef;
+  background: var(--purple-soft);
 }
 
 .pane-scroll,
-.message-list {
+.message-list,
+.chat-list {
   min-height: 0;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
@@ -107,6 +118,13 @@ button {
   color: var(--muted);
 }
 
+.pane-left .brand-kicker,
+.pane-left .muted,
+.pane-left .signed-in small,
+.pane-left .group-item .muted {
+  color: var(--on-blue-muted);
+}
+
 .brand-block h1 {
   font-size: 1.45rem;
 }
@@ -123,11 +141,11 @@ button {
   flex-direction: column;
 }
 
-.signed-in small,
 .muted,
 .moment-card small,
 .bubble small,
-.group-item .muted {
+.group-item .muted,
+.chat-item .muted {
   color: var(--muted);
 }
 
@@ -144,17 +162,28 @@ button {
 }
 
 .avatar-warm {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pink-soft);
+  color: var(--pink);
 }
 
 .avatar-ink {
-  background: #ece4d6;
-  color: var(--ink);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.avatar-purple {
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+
+.pane-left .avatar-warm {
+  background: rgb(255 255 255 / 16%);
+  color: white;
 }
 
 .menu-nav,
-.group-list {
+.group-list,
+.chat-list {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -176,9 +205,11 @@ button {
 
 .menu-item,
 .group-item,
+.chat-item,
 .phone-tabs button,
 .share-stub,
-.composer button {
+.composer button,
+.chat-back {
   min-height: 2.75rem;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -188,17 +219,49 @@ button {
   padding: 0.65rem 0.8rem;
 }
 
+.pane-left .menu-item,
+.pane-left .group-item {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 22%);
+  color: white;
+}
+
 .menu-item.is-selected,
 .group-item.is-selected,
+.chat-item.is-selected,
 .phone-tabs button.is-selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--pink);
+  background: var(--pink-soft);
+  color: var(--ink);
+}
+
+.pane-left .menu-item.is-selected,
+.pane-left .group-item.is-selected {
+  background: var(--pink);
+  border-color: var(--pink);
+  color: white;
+}
+
+.pane-left .group-item.is-selected .muted {
+  color: rgb(255 255 255 / 92%);
+}
+
+.group-item,
+.chat-item {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
 }
 
 .group-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+}
+
+.chat-item span {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
 }
 
 .group-name {
@@ -213,6 +276,17 @@ button {
   padding: 0.9rem 1rem;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+
+.pane-right .center-head {
+  background: var(--purple);
+  color: white;
+  border-bottom-color: transparent;
+}
+
+.pane-right .center-head .brand-kicker,
+.pane-right .center-head .muted {
+  color: #f4e6f4;
 }
 
 .share-stub {
@@ -269,6 +343,12 @@ button {
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 1rem;
+  color: var(--ink);
+}
+
+.pane-left .detail-card .muted,
+.pane-left .detail-card dt {
+  color: var(--muted);
 }
 
 .detail-card p,
@@ -301,7 +381,8 @@ button {
   gap: 0.45rem;
 }
 
-.settings-list label {
+.settings-list label,
+.settings-list li {
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -310,10 +391,42 @@ button {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: #fff;
+  color: var(--ink);
 }
 
 .phone-menu-detail {
   margin-top: 1rem;
+}
+
+.messenger-shell,
+.chat-directory,
+.chat-thread {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.messenger-shell {
+  height: 100%;
+}
+
+.chat-list {
+  padding: 0.7rem;
+  max-height: 18rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-thread {
+  flex: 1;
+}
+
+.chat-back {
+  display: none;
+  text-align: center;
+  background: white;
+  color: var(--purple);
+  border-color: white;
 }
 
 .message-list {
@@ -362,9 +475,9 @@ button {
 
 .composer button {
   text-align: center;
-  background: var(--accent);
+  background: var(--purple);
   color: white;
-  border-color: var(--accent);
+  border-color: var(--purple);
   padding-inline: 1rem;
 }
 
@@ -382,7 +495,7 @@ button {
 
 button:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--pink);
   outline-offset: 2px;
 }
 
@@ -390,8 +503,13 @@ textarea:focus-visible {
   .phone-topbar {
     display: block;
     padding: calc(0.7rem + var(--safe-top)) 1rem 0.7rem;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
+    background: var(--blue);
+    color: white;
+    border-bottom: 0;
+  }
+
+  .phone-topbar .brand-kicker {
+    color: var(--on-blue-muted);
   }
 
   .phone-title {
@@ -427,6 +545,24 @@ textarea:focus-visible {
   .phone-menu-detail {
     margin-top: 1rem;
   }
+
+  .chat-list {
+    max-height: none;
+    flex: 1;
+  }
+
+  .pane-right:not(.is-chat-open) .chat-thread {
+    display: none;
+  }
+
+  .pane-right.is-chat-open .chat-directory {
+    display: none;
+  }
+
+  .chat-back {
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 @media (min-width: 900px) {
@@ -437,7 +573,7 @@ textarea:focus-visible {
   }
 
   .app-panes {
-    grid-template-columns: 16.5rem minmax(0, 1fr) minmax(17.5rem, 21rem);
+    grid-template-columns: 16.5rem minmax(0, 1fr) minmax(18.5rem, 22rem);
     height: 100%;
   }
 

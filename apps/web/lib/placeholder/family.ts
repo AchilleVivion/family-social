@@ -5,6 +5,18 @@
 
 export type GroupId = "family" | "maternal" | "paternal";
 
+export type ChatId =
+  | "chat-family"
+  | "chat-maternal"
+  | "chat-paternal"
+  | "chat-cousins"
+  | "chat-weekend"
+  | "dm-june"
+  | "dm-priya"
+  | "dm-leo";
+
+export type ChatKind = "famileo-group" | "messenger-group" | "contact";
+
 export type MenuId = "moments" | "profile" | "settings" | "notifications";
 
 export type PlaceholderUser = {
@@ -18,6 +30,14 @@ export type PlaceholderGroup = {
   name: string;
   blurb: string;
   memberCount: number;
+};
+
+export type Conversation = {
+  id: ChatId;
+  kind: ChatKind;
+  name: string;
+  blurb: string;
+  initials: string;
 };
 
 export type Moment = {
@@ -34,7 +54,7 @@ export type Moment = {
 
 export type ChatMessage = {
   id: string;
-  groupId: GroupId;
+  chatId: ChatId;
   author: string;
   initials: string;
   text: string;
@@ -66,6 +86,65 @@ export const groups: PlaceholderGroup[] = [
     name: "Dad's side",
     blurb: "Sample paternal relatives",
     memberCount: 6,
+  },
+];
+
+export const conversations: Conversation[] = [
+  {
+    id: "chat-family",
+    kind: "famileo-group",
+    name: "The Family",
+    blurb: "Group chat for the Famileo group",
+    initials: "TF",
+  },
+  {
+    id: "chat-maternal",
+    kind: "famileo-group",
+    name: "Mom's side",
+    blurb: "Group chat for the Famileo group",
+    initials: "MS",
+  },
+  {
+    id: "chat-paternal",
+    kind: "famileo-group",
+    name: "Dad's side",
+    blurb: "Group chat for the Famileo group",
+    initials: "DS",
+  },
+  {
+    id: "chat-cousins",
+    kind: "messenger-group",
+    name: "Cousins",
+    blurb: "Messenger-only group",
+    initials: "CU",
+  },
+  {
+    id: "chat-weekend",
+    kind: "messenger-group",
+    name: "Weekend plans",
+    blurb: "Messenger-only group",
+    initials: "WP",
+  },
+  {
+    id: "dm-june",
+    kind: "contact",
+    name: "Grandma June",
+    blurb: "Direct message",
+    initials: "GJ",
+  },
+  {
+    id: "dm-priya",
+    kind: "contact",
+    name: "Priya",
+    blurb: "Direct message",
+    initials: "PR",
+  },
+  {
+    id: "dm-leo",
+    kind: "contact",
+    name: "Leo",
+    blurb: "Direct message",
+    initials: "LE",
   },
 ];
 
@@ -109,7 +188,7 @@ function moment(
 
 function chat(
   id: string,
-  groupId: GroupId,
+  chatId: ChatId,
   who: PersonKey,
   text: string,
   when: string,
@@ -117,7 +196,7 @@ function chat(
 ): ChatMessage {
   return {
     id,
-    groupId,
+    chatId,
     author: people[who],
     initials: who,
     text,
@@ -127,50 +206,61 @@ function chat(
 }
 
 export const moments: Moment[] = [
-  moment("m1", "family", "GJ", "Sunday roast is on. Come hungry, leave with leftovers.", "2 hours ago", "Sunday table", "#c45c26", "#e8b86d"),
-  moment("m2", "family", "LE", "First snow of the year in the backyard. The dog is thrilled.", "Yesterday", "Backyard snow", "#4f6d7a", "#c9d6df"),
-  moment("m3", "family", "PR", "Birthday candles, slightly crooked cake, everyone singing.", "Yesterday", "Birthday cake", "#8b3a4a", "#f0c27a"),
-  moment("m4", "family", "UM", "Garden tomatoes finally turned. Sauce night this weekend.", "2 days ago", "Tomato vines", "#2f6b3a", "#d4a017"),
-  moment("m5", "family", "SA", "School concert. Front row, tissues ready.", "3 days ago", "School stage", "#3d4c8a", "#d9a066"),
-  moment("m6", "family", "NR", "Photo from the old album: the lake house, summer of '98.", "4 days ago", "Lake house", "#1f6f8b", "#f2e3c6"),
-  moment("m7", "family", "AR", "Walked the long path after dinner. Lights in every window.", "5 days ago", "Evening street", "#2b2d42", "#ef8354"),
-  moment("m8", "family", "CM", "New puppy update: socks are no longer safe.", "Last week", "Puppy nap", "#6b4f3a", "#e6c9a8"),
-  moment("m9", "maternal", "AL", "Mom's side picnic. Same blanket, new cousins.", "3 hours ago", "Picnic blanket", "#3a6b4f", "#f0d48a"),
-  moment("m10", "maternal", "GJ", "Jam jars cooling on the sill. Raspberry this year.", "Yesterday", "Jam jars", "#9b2335", "#f4c2c2"),
-  moment("m11", "maternal", "PR", "Drove up for tea. The kettle never really turns off here.", "2 days ago", "Kitchen tea", "#5c4a3a", "#d8c3a5"),
-  moment("m12", "maternal", "CM", "Found the recipe card in Grandma's handwriting.", "4 days ago", "Recipe card", "#7a5c3e", "#efe4cf"),
-  moment("m13", "maternal", "AR", "Porch swing repaired. It still squeaks on the left chain.", "Last week", "Porch swing", "#3e5c4a", "#c4b49a"),
-  moment("m14", "maternal", "AL", "Cousins choir practice in the living room. Loud and happy.", "Last week", "Living room", "#6a3d5c", "#e8c39e"),
-  moment("m15", "paternal", "GE", "Workshop Saturday. Birdhouse number four this month.", "5 hours ago", "Workshop bench", "#4a3b2a", "#c4a574"),
-  moment("m16", "paternal", "UM", "Match on the radio, whole room leaning toward the speaker.", "Yesterday", "Radio night", "#1d3557", "#e9c46a"),
-  moment("m17", "paternal", "SA", "Fishing at dawn. One fish, many stories already.", "3 days ago", "Dawn lake", "#264653", "#e9c46a"),
-  moment("m18", "paternal", "LE", "Dad's side reunion photo. Someone always blinks.", "5 days ago", "Reunion steps", "#3d405b", "#e07a5f"),
-  moment("m19", "paternal", "NR", "Train set is running again under the tree. Loop complete.", "Last week", "Train set", "#1b4332", "#d4a373"),
-  moment("m20", "paternal", "AR", "Helped Grandpa stack firewood. Hands smell like pine.", "Last week", "Firewood stack", "#5c4033", "#a3b18a"),
+  moment("m1", "family", "GJ", "Sunday roast is on. Come hungry, leave with leftovers.", "2 hours ago", "Sunday table", "#E0007A", "#9B4D9B"),
+  moment("m2", "family", "LE", "First snow of the year in the backyard. The dog is thrilled.", "Yesterday", "Backyard snow", "#0033A0", "#9B4D9B"),
+  moment("m3", "family", "PR", "Birthday candles, slightly crooked cake, everyone singing.", "Yesterday", "Birthday cake", "#E0007A", "#0033A0"),
+  moment("m4", "family", "UM", "Garden tomatoes finally turned. Sauce night this weekend.", "2 days ago", "Tomato vines", "#9B4D9B", "#E0007A"),
+  moment("m5", "family", "SA", "School concert. Front row, tissues ready.", "3 days ago", "School stage", "#0033A0", "#E0007A"),
+  moment("m6", "family", "NR", "Photo from the old album: the lake house, summer of '98.", "4 days ago", "Lake house", "#9B4D9B", "#0033A0"),
+  moment("m7", "family", "AR", "Walked the long path after dinner. Lights in every window.", "5 days ago", "Evening street", "#0033A0", "#E0007A"),
+  moment("m8", "family", "CM", "New puppy update: socks are no longer safe.", "Last week", "Puppy nap", "#E0007A", "#9B4D9B"),
+  moment("m9", "maternal", "AL", "Mom's side picnic. Same blanket, new cousins.", "3 hours ago", "Picnic blanket", "#9B4D9B", "#E0007A"),
+  moment("m10", "maternal", "GJ", "Jam jars cooling on the sill. Raspberry this year.", "Yesterday", "Jam jars", "#E0007A", "#9B4D9B"),
+  moment("m11", "maternal", "PR", "Drove up for tea. The kettle never really turns off here.", "2 days ago", "Kitchen tea", "#0033A0", "#9B4D9B"),
+  moment("m12", "maternal", "CM", "Found the recipe card in Grandma's handwriting.", "4 days ago", "Recipe card", "#9B4D9B", "#0033A0"),
+  moment("m13", "maternal", "AR", "Porch swing repaired. It still squeaks on the left chain.", "Last week", "Porch swing", "#0033A0", "#E0007A"),
+  moment("m14", "maternal", "AL", "Cousins choir practice in the living room. Loud and happy.", "Last week", "Living room", "#E0007A", "#0033A0"),
+  moment("m15", "paternal", "GE", "Workshop Saturday. Birdhouse number four this month.", "5 hours ago", "Workshop bench", "#0033A0", "#9B4D9B"),
+  moment("m16", "paternal", "UM", "Match on the radio, whole room leaning toward the speaker.", "Yesterday", "Radio night", "#9B4D9B", "#0033A0"),
+  moment("m17", "paternal", "SA", "Fishing at dawn. One fish, many stories already.", "3 days ago", "Dawn lake", "#0033A0", "#E0007A"),
+  moment("m18", "paternal", "LE", "Dad's side reunion photo. Someone always blinks.", "5 days ago", "Reunion steps", "#E0007A", "#0033A0"),
+  moment("m19", "paternal", "NR", "Train set is running again under the tree. Loop complete.", "Last week", "Train set", "#9B4D9B", "#E0007A"),
+  moment("m20", "paternal", "AR", "Helped Grandpa stack firewood. Hands smell like pine.", "Last week", "Firewood stack", "#0033A0", "#9B4D9B"),
 ];
 
 export const seedMessages: ChatMessage[] = [
-  chat("c1", "family", "PR", "Who is bringing dessert on Sunday?", "09:12"),
-  chat("c2", "family", "AR", "I can pick up the fruit tart.", "09:14", true),
-  chat("c3", "family", "GJ", "Roast at 1. Come earlier if you want coffee.", "09:20"),
-  chat("c4", "family", "LE", "I'll be there after practice.", "09:31"),
-  chat("c5", "family", "UM", "Tomatoes are coming with me.", "10:02"),
-  chat("c6", "family", "SA", "Can someone grab extra chairs from the garage?", "10:18"),
-  chat("c7", "family", "AR", "On it. Two folding chairs in the boot.", "10:21", true),
-  chat("c8", "family", "NR", "Save me a seat near the window, please.", "10:44"),
-  chat("c9", "family", "CM", "Puppy is coming. She is house-trained, mostly.", "11:05"),
-  chat("c10", "family", "PR", "Perfect. See everyone Sunday.", "11:10"),
-  chat("c11", "maternal", "AL", "Picnic Saturday if the weather holds.", "08:40"),
-  chat("c12", "maternal", "AR", "I can bring the lemonade.", "08:47", true),
-  chat("c13", "maternal", "GJ", "Jam jars are ready for anyone who wants one.", "09:02"),
-  chat("c14", "maternal", "PR", "I'll print the old photos for the album table.", "09:15"),
-  chat("c15", "maternal", "CM", "Need a ride from the station at 11.", "09:40"),
-  chat("c16", "maternal", "AL", "I can do the station run.", "09:42"),
-  chat("c17", "paternal", "GE", "Workshop is open after lunch.", "12:10"),
-  chat("c18", "paternal", "UM", "Match starts at 4. Radio in the den.", "12:22"),
-  chat("c19", "paternal", "AR", "I'll come for the workshop and stay for the match.", "12:30", true),
-  chat("c20", "paternal", "SA", "Fishing tomorrow if anyone wants the spare rod.", "13:01"),
-  chat("c21", "paternal", "LE", "Count me in. I'll bring coffee.", "13:08"),
+  chat("c1", "chat-family", "PR", "Who is bringing dessert on Sunday?", "09:12"),
+  chat("c2", "chat-family", "AR", "I can pick up the fruit tart.", "09:14", true),
+  chat("c3", "chat-family", "GJ", "Roast at 1. Come earlier if you want coffee.", "09:20"),
+  chat("c4", "chat-family", "LE", "I'll be there after practice.", "09:31"),
+  chat("c5", "chat-family", "UM", "Tomatoes are coming with me.", "10:02"),
+  chat("c6", "chat-family", "SA", "Can someone grab extra chairs from the garage?", "10:18"),
+  chat("c7", "chat-family", "AR", "On it. Two folding chairs in the boot.", "10:21", true),
+  chat("c8", "chat-family", "NR", "Save me a seat near the window, please.", "10:44"),
+  chat("c9", "chat-family", "CM", "Puppy is coming. She is house-trained, mostly.", "11:05"),
+  chat("c10", "chat-family", "PR", "Perfect. See everyone Sunday.", "11:10"),
+  chat("c11", "chat-maternal", "AL", "Picnic Saturday if the weather holds.", "08:40"),
+  chat("c12", "chat-maternal", "AR", "I can bring the lemonade.", "08:47", true),
+  chat("c13", "chat-maternal", "GJ", "Jam jars are ready for anyone who wants one.", "09:02"),
+  chat("c14", "chat-maternal", "PR", "I'll print the old photos for the album table.", "09:15"),
+  chat("c15", "chat-maternal", "CM", "Need a ride from the station at 11.", "09:40"),
+  chat("c16", "chat-maternal", "AL", "I can do the station run.", "09:42"),
+  chat("c17", "chat-paternal", "GE", "Workshop is open after lunch.", "12:10"),
+  chat("c18", "chat-paternal", "UM", "Match starts at 4. Radio in the den.", "12:22"),
+  chat("c19", "chat-paternal", "AR", "I'll come for the workshop and stay for the match.", "12:30", true),
+  chat("c20", "chat-paternal", "SA", "Fishing tomorrow if anyone wants the spare rod.", "13:01"),
+  chat("c21", "chat-paternal", "LE", "Count me in. I'll bring coffee.", "13:08"),
+  chat("c22", "chat-cousins", "CM", "Cousins chat: movie night at mine?", "18:02"),
+  chat("c23", "chat-cousins", "LE", "I'll bring popcorn.", "18:10"),
+  chat("c24", "chat-cousins", "AR", "Count me in.", "18:12", true),
+  chat("c25", "chat-weekend", "PR", "Anyone free Saturday morning?", "07:40"),
+  chat("c26", "chat-weekend", "SA", "Market run if the weather holds.", "07:55"),
+  chat("c27", "dm-june", "GJ", "Did you get the jam jars?", "16:20"),
+  chat("c28", "dm-june", "AR", "Yes, thank you. Raspberry is perfect.", "16:28", true),
+  chat("c29", "dm-priya", "PR", "Can you send the picnic photos?", "14:05"),
+  chat("c30", "dm-priya", "AR", "Sending them after dinner.", "14:11", true),
+  chat("c31", "dm-leo", "LE", "Practice ended early.", "17:02"),
+  chat("c32", "dm-leo", "AR", "See you at Grandma's.", "17:06", true),
 ];
 
 export function groupById(id: GroupId): PlaceholderGroup {
@@ -181,10 +271,44 @@ export function groupById(id: GroupId): PlaceholderGroup {
   return group;
 }
 
+export function conversationById(id: ChatId): Conversation {
+  const conversation = conversations.find((item) => item.id === id);
+  if (!conversation) {
+    throw new Error(`Unknown placeholder conversation: ${id}`);
+  }
+  return conversation;
+}
+
 export function momentsForGroup(id: GroupId): Moment[] {
   return moments.filter((item) => item.groupId === id);
 }
 
-export function messagesForGroup(id: GroupId): ChatMessage[] {
-  return seedMessages.filter((item) => item.groupId === id);
+export function messagesForChat(id: ChatId): ChatMessage[] {
+  return seedMessages.filter((item) => item.chatId === id);
+}
+
+export function emptyDrafts(): Record<ChatId, string> {
+  return {
+    "chat-family": "",
+    "chat-maternal": "",
+    "chat-paternal": "",
+    "chat-cousins": "",
+    "chat-weekend": "",
+    "dm-june": "",
+    "dm-priya": "",
+    "dm-leo": "",
+  };
+}
+
+export function seededThreads(): Record<ChatId, ChatMessage[]> {
+  return {
+    "chat-family": messagesForChat("chat-family"),
+    "chat-maternal": messagesForChat("chat-maternal"),
+    "chat-paternal": messagesForChat("chat-paternal"),
+    "chat-cousins": messagesForChat("chat-cousins"),
+    "chat-weekend": messagesForChat("chat-weekend"),
+    "dm-june": messagesForChat("dm-june"),
+    "dm-priya": messagesForChat("dm-priya"),
+    "dm-leo": messagesForChat("dm-leo"),
+  };
 }

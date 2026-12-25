@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 import {
+  conversationById,
+  conversations,
+  emptyDrafts,
   groupById,
   groups,
-  messagesForGroup,
   momentsForGroup,
+  seededThreads,
   signedInUser,
+  type ChatId,
   type ChatMessage,
+  type Conversation,
   type GroupId,
   type MenuId,
 } from "@/lib/placeholder/family";
@@ -29,24 +34,25 @@ function initialsAvatar(initials: string, tone = "warm") {
   );
 }
 
+function conversationKindLabel(kind: Conversation["kind"]) {
+  if (kind === "famileo-group") return "Famileo group chat";
+  if (kind === "messenger-group") return "Messenger group";
+  return "Contact";
+}
+
 export function AppShell() {
   const [groupId, setGroupId] = useState<GroupId>("family");
+  const [chatId, setChatId] = useState<ChatId>("chat-family");
+  const [phoneChatOpen, setPhoneChatOpen] = useState(false);
   const [menuId, setMenuId] = useState<MenuId>("moments");
   const [phonePane, setPhonePane] = useState<PhonePane>("moments");
-  const [drafts, setDrafts] = useState<Record<GroupId, string>>({
-    family: "",
-    maternal: "",
-    paternal: "",
-  });
-  const [threads, setThreads] = useState<Record<GroupId, ChatMessage[]>>({
-    family: messagesForGroup("family"),
-    maternal: messagesForGroup("maternal"),
-    paternal: messagesForGroup("paternal"),
-  });
+  const [drafts, setDrafts] = useState(emptyDrafts);
+  const [threads, setThreads] = useState(seededThreads);
 
   const group = groupById(groupId);
+  const conversation = conversationById(chatId);
   const feed = useMemo(() => momentsForGroup(groupId), [groupId]);
-  const thread = threads[groupId];
+  const thread = threads[chatId];
   const messageListRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const leftScrollRef = useRef<HTMLDivElement>(null);
@@ -55,13 +61,19 @@ export function AppShell() {
     const node = messageListRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [groupId, thread.length, phonePane]);
+  }, [chatId, thread.length, phonePane, phoneChatOpen]);
 
   function selectGroup(next: GroupId) {
     setGroupId(next);
     setMenuId("moments");
     setPhonePane("moments");
     feedRef.current?.scrollTo({ top: 0 });
+  }
+
+  function selectChat(next: ChatId) {
+    setChatId(next);
+    setPhoneChatOpen(true);
+    setPhonePane("messages");
   }
 
   function openMenu(next: MenuId) {
@@ -76,11 +88,11 @@ export function AppShell() {
 
   function sendMessage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = drafts[groupId].trim();
+    const text = drafts[chatId].trim();
     if (!text) return;
     const next: ChatMessage = {
-      id: `local-${groupId}-${thread.length + 1}`,
-      groupId,
+      id: `local-${chatId}-${thread.length + 1}`,
+      chatId,
       author: signedInUser.displayName,
       initials: signedInUser.initials,
       text,
@@ -89,16 +101,25 @@ export function AppShell() {
     };
     setThreads((current) => ({
       ...current,
-      [groupId]: [...current[groupId], next],
+      [chatId]: [...current[chatId], next],
     }));
-    setDrafts((current) => ({ ...current, [groupId]: "" }));
+    setDrafts((current) => ({ ...current, [chatId]: "" }));
   }
+
+  const phoneTitle =
+    phonePane === "messages"
+      ? phoneChatOpen
+        ? conversation.name
+        : "Messages"
+      : phonePane === "groups"
+        ? "FamilySocial"
+        : group.name;
 
   return (
     <div className="app-shell">
       <header className="phone-topbar">
         <p className="brand-kicker">FamilySocial</p>
-        <h1 className="phone-title">{group.name}</h1>
+        <h1 className="phone-title">{phoneTitle}</h1>
       </header>
 
       <div className="app-panes">
@@ -142,7 +163,7 @@ export function AppShell() {
             <section className="group-list" aria-labelledby="groups-heading">
               <h2 id="groups-heading">Your groups</h2>
               <p className="muted">
-                One host can hold several groups. These are placeholders.
+                Famileo groups for the moments feed. These are placeholders.
               </p>
               {groups.map((item) => (
                 <button
@@ -212,60 +233,97 @@ export function AppShell() {
         </main>
 
         <aside
-          className={`pane pane-right ${phonePane === "messages" ? "is-phone-active" : ""}`}
+          className={`pane pane-right ${phonePane === "messages" ? "is-phone-active" : ""} ${phoneChatOpen ? "is-chat-open" : ""}`}
           aria-label="Messenger"
         >
-          <div className="center-head">
-            <div>
-              <p className="brand-kicker">Messenger</p>
-              <h2>{group.name}</h2>
-            </div>
-          </div>
-          <div
-            className="message-list"
-            ref={messageListRef}
-            data-testid="message-list"
-          >
-            {thread.map((message) => (
-              <div
-                key={message.id}
-                className={`bubble ${message.mine ? "is-mine" : ""}`}
-              >
-                {!message.mine ? (
-                  <small>
-                    {message.author} · {message.when}
-                  </small>
-                ) : (
-                  <small>{message.when}</small>
-                )}
-                <p>{message.text}</p>
+          <div className="messenger-shell">
+            <section className="chat-directory" aria-labelledby="chats-heading">
+              <div className="center-head">
+                <div>
+                  <p className="brand-kicker">Messenger</p>
+                  <h2 id="chats-heading">Chats</h2>
+                </div>
               </div>
-            ))}
+              <div className="chat-list" data-testid="chat-list">
+                {conversations.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`chat-item ${chatId === item.id ? "is-selected" : ""}`}
+                    aria-pressed={chatId === item.id}
+                    onClick={() => selectChat(item.id)}
+                  >
+                    {initialsAvatar(item.initials, "purple")}
+                    <span>
+                      <span className="group-name">{item.name}</span>
+                      <span className="muted">{conversationKindLabel(item.kind)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="chat-thread" aria-label={`${conversation.name} thread`}>
+              <div className="center-head">
+                <div>
+                  <p className="brand-kicker">{conversationKindLabel(conversation.kind)}</p>
+                  <h2>{conversation.name}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="chat-back"
+                  onClick={() => setPhoneChatOpen(false)}
+                >
+                  Chats
+                </button>
+              </div>
+              <div
+                className="message-list"
+                ref={messageListRef}
+                data-testid="message-list"
+              >
+                {thread.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`bubble ${message.mine ? "is-mine" : ""}`}
+                  >
+                    {!message.mine ? (
+                      <small>
+                        {message.author} · {message.when}
+                      </small>
+                    ) : (
+                      <small>{message.when}</small>
+                    )}
+                    <p>{message.text}</p>
+                  </div>
+                ))}
+              </div>
+              <form className="composer" onSubmit={sendMessage}>
+                <label className="sr-only" htmlFor="message-draft">
+                  Message {conversation.name}
+                </label>
+                <textarea
+                  id="message-draft"
+                  rows={2}
+                  placeholder={`Message ${conversation.name}`}
+                  value={drafts[chatId]}
+                  onChange={(event) =>
+                    setDrafts((current) => ({
+                      ...current,
+                      [chatId]: event.target.value,
+                    }))
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                <button type="submit">Send</button>
+              </form>
+            </section>
           </div>
-          <form className="composer" onSubmit={sendMessage}>
-            <label className="sr-only" htmlFor="message-draft">
-              Message {group.name}
-            </label>
-            <textarea
-              id="message-draft"
-              rows={2}
-              placeholder={`Message ${group.name}`}
-              value={drafts[groupId]}
-              onChange={(event) =>
-                setDrafts((current) => ({
-                  ...current,
-                  [groupId]: event.target.value,
-                }))
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-            />
-            <button type="submit">Send</button>
-          </form>
         </aside>
       </div>
 
@@ -293,7 +351,10 @@ export function AppShell() {
           type="button"
           className={phonePane === "messages" ? "is-selected" : ""}
           aria-current={phonePane === "messages" ? "page" : undefined}
-          onClick={() => setPhonePane("messages")}
+          onClick={() => {
+            setPhonePane("messages");
+            setPhoneChatOpen(false);
+          }}
         >
           Messages
         </button>
@@ -323,7 +384,7 @@ function CenterContent({
             <dd>@{signedInUser.handle}</dd>
           </div>
           <div>
-            <dt>Current group</dt>
+            <dt>Feed group</dt>
             <dd>{groupName}</dd>
           </div>
         </dl>
