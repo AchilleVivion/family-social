@@ -87,3 +87,5 @@ Do **not** treat early beta data as permanent; schedule backups of the Fly volum
 - [group-host](https://github.com/bluesky-social/group-host) · [Deploying](https://github.com/bluesky-social/group-host/blob/main/docs/deploying.md)
 - [Atmosphere Groups build guide](https://www.atmospheregroups.org/build/)
 - [ATProto Spaces beta](https://atproto.com/blog/the-spaces-public-beta-is-now-live)
+
+Licensed under the PolyForm Noncommercial License 1.0.0. See [LICENSE](LICENSE).
