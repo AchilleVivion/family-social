@@ -22,4 +22,8 @@ describe("placeholder family data", () => {
     );
     expect(messagesForGroup("paternal").length).toBeGreaterThan(3);
   });
+
+  it("rejects an unknown group id", () => {
+    expect(() => groupById("unknown" as "family")).toThrow(/Unknown placeholder group/);
+  });
 });

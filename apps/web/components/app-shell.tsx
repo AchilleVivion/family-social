@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 import {
   groupById,
   groups,
@@ -74,7 +74,7 @@ export function AppShell() {
     }
   }
 
-  function sendMessage(event: FormEvent) {
+  function sendMessage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = drafts[groupId].trim();
     if (!text) return;
@@ -178,7 +178,7 @@ export function AppShell() {
               <>
                 <button type="button" className="share-stub">
                   Share a moment
-                  <span>Placeholder — uploads will use the moments Space later.</span>
+                  <span> Placeholder — uploads will use the moments Space later.</span>
                 </button>
                 {feed.map((moment) => (
                   <article key={moment.id} className="moment-card">
@@ -305,10 +305,10 @@ export function AppShell() {
 function CenterContent({
   menuId,
   groupName,
-}: {
+}: Readonly<{
   menuId: MenuId;
   groupName: string;
-}) {
+}>) {
   if (menuId === "profile") {
     return (
       <section className="detail-card">
