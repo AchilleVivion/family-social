@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JoseKey } from "@atproto/oauth-client-node";
 import {
@@ -15,6 +16,14 @@ vi.mock("@/lib/atproto/session", () => ({
 }));
 
 const session = { did: "did:plc:abc" } as never;
+
+function dpopClaims(init: RequestInit | undefined): Record<string, unknown> {
+  const headers = new Headers(init?.headers);
+  const proof = headers.get("dpop") ?? "";
+  return JSON.parse(
+    Buffer.from(proof.split(".")[1] ?? "", "base64url").toString(),
+  ) as Record<string, unknown>;
+}
 
 describe("group host client", () => {
   afterEach(() => {
@@ -108,21 +117,19 @@ describe("group host client", () => {
     process.env.NEXT_PUBLIC_GROUP_HOST_URL =
       "https://family-social-group-host.fly.dev";
     const key = await JoseKey.generate(["ES256"], "host-dpop");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            did: "did:plc:abc",
-            accessJwt: "group-token",
-            pds: "https://family-social-group-host.fly.dev",
-            collections: ["*"],
-            expiresAt: "2026-12-25T20:00:00.000Z",
-          }),
-          { status: 200 },
-        ),
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          did: "did:plc:abc",
+          accessJwt: "group-token",
+          pds: "https://family-social-group-host.fly.dev",
+          collections: ["*"],
+          expiresAt: "2026-12-25T20:00:00.000Z",
+        }),
+        { status: 200 },
       ),
     );
+    vi.stubGlobal("fetch", fetchMock);
     await expect(
       getGroupAuth(
         { did: "did:plc:me", dpopJwk: key.privateJwk } as never,
@@ -130,34 +137,36 @@ describe("group host client", () => {
         "at:space/did:plc:abc/social.grain.group.pool/self",
       ),
     ).resolves.toMatchObject({ accessJwt: "group-token" });
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const headers = new Headers(init.headers);
+    expect(headers.get("authorization")).toBe("Bearer svc-token");
+    expect(dpopClaims(init).ath).toBeUndefined();
   });
 
   it("creates a Space with the group token", async () => {
     process.env.NEXT_PUBLIC_GROUP_HOST_URL =
       "https://family-social-group-host.fly.dev";
     const key = await JoseKey.generate(["ES256K"], "host-dpop");
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              did: "did:plc:abc",
-              accessJwt: "group-token",
-              pds: "https://family-social-group-host.fly.dev/",
-              collections: ["*"],
-              expiresAt: "2026-12-25T20:00:00.000Z",
-            }),
-            { status: 200 },
-          ),
-        )
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ space: "at:space/did:plc:abc/social.grain.group.pool/self" }), {
-            status: 200,
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            did: "did:plc:abc",
+            accessJwt: "group-token",
+            pds: "https://family-social-group-host.fly.dev/",
+            collections: ["*"],
+            expiresAt: "2026-12-25T20:00:00.000Z",
           }),
+          { status: 200 },
         ),
-    );
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ space: "at:space/did:plc:abc/social.grain.group.pool/self" }), {
+          status: 200,
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
     await expect(
       groupSpaceProcedure(
         { did: "did:plc:me", dpopJwk: key.privateJwk } as never,
@@ -167,5 +176,11 @@ describe("group host client", () => {
         { spaceType: "social.grain.group.pool", skey: "self" },
       ),
     ).resolves.toMatchObject({ space: expect.stringContaining("social.grain.group.pool") });
+    const createInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    const createHeaders = new Headers(createInit.headers);
+    expect(createHeaders.get("authorization")).toBe("DPoP group-token");
+    expect(dpopClaims(createInit).ath).toBe(
+      createHash("sha256").update("group-token").digest("base64url"),
+    );
   });
 });

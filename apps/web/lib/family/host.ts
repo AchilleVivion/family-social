@@ -122,16 +122,16 @@ export async function getGroupAuth(
   const method = "org.atgrp.internal.getGroupAuth";
   const url = `${host}/xrpc/${method}`;
   const token = await getServiceAuthToken(session, groupHostServiceDid(host), method);
+  // The host checks this proof with no access token, so the proof carries no ath.
   const response = await fetchWithDpop({
     dpopJwk: session.dpopJwk,
     url,
-    accessToken: token,
-    scheme: "Bearer",
     init: {
       method: "POST",
       headers: {
         accept: "application/json",
         "content-type": "application/json",
+        authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ group, space }),
     },
