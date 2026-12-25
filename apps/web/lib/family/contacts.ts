@@ -7,6 +7,7 @@ import {
   contactChatId,
   contactChatPeer,
   isContactChatDescription,
+  sortedDidPair,
 } from "./lexicons";
 import {
   ensureGroupSpaces,
@@ -30,8 +31,10 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function contactChatLabel(didA: string, didB: string): string {
-  const [left, right] = [didA, didB].sort();
-  return `dm-${createHash("sha256").update(`${left}\n${right}`).digest("hex").slice(0, 16)}`;
+  const [left, right] = sortedDidPair(didA, didB);
+  const pair = `${left}\n${right}`;
+  const digest = createHash("sha256").update(pair).digest("hex").slice(0, 16);
+  return `dm-${digest}`;
 }
 
 export function contactChatHandle(didA: string, didB: string, hostUrl: string): string {
@@ -141,6 +144,52 @@ async function createContactGroup(
   });
 }
 
+const NOT_A_MEMBER_BLOCKER =
+  "This contact chat already exists, but you are not a member yet. The other person needs to invite you, then sign in here so the invite can be accepted.";
+
+async function joinKnownContact(
+  session: MemberSession,
+  otherDid: string,
+  groupDid: string,
+): Promise<ContactChatResult> {
+  await tryJoin(session, groupDid);
+  const joined = await membershipContact(session, otherDid);
+  if (!joined) {
+    return { group: null, blockers: [NOT_A_MEMBER_BLOCKER] };
+  }
+  return finishContactGroup(session, joined, otherDid);
+}
+
+async function createOrRecoverContact(
+  session: MemberSession,
+  otherDid: string,
+  handle: string,
+): Promise<ContactChatResult> {
+  try {
+    const created = await createContactGroup(session, otherDid);
+    return finishContactGroup(session, created, otherDid);
+  } catch (error) {
+    if (error instanceof HostError && error.code === "HandleTaken") {
+      const takenDid = await resolveHostHandle(handle);
+      if (takenDid) return joinKnownContact(session, otherDid, takenDid);
+    }
+    if (error instanceof HostError && error.code === "NotAllowed") {
+      return {
+        group: null,
+        blockers: [
+          "Starting a contact chat needs a founder account or a redeemed invite code on the group host.",
+        ],
+      };
+    }
+    return {
+      group: null,
+      blockers: [
+        errorMessage(error, "Could not open a messenger Space for this contact."),
+      ],
+    };
+  }
+}
+
 export async function ensureContactChat(
   session: MemberSession,
   otherDid: string,
@@ -161,48 +210,10 @@ export async function ensureContactChat(
   const existing = await membershipContact(session, otherDid);
   if (existing) return finishContactGroup(session, existing, otherDid);
 
-  const hostUrl = requireGroupHostUrl();
-  const handle = contactChatHandle(session.did, otherDid, hostUrl);
+  const handle = contactChatHandle(session.did, otherDid, requireGroupHostUrl());
   const knownDid = await resolveHostHandle(handle);
-  if (knownDid) {
-    await tryJoin(session, knownDid);
-    const joined = await membershipContact(session, otherDid);
-    if (joined) return finishContactGroup(session, joined, otherDid);
-    return {
-      group: null,
-      blockers: [
-        "This contact chat already exists, but you are not a member yet. The other person needs to invite you, then sign in here so the invite can be accepted.",
-      ],
-    };
-  }
-
-  try {
-    const created = await createContactGroup(session, otherDid);
-    return finishContactGroup(session, created, otherDid);
-  } catch (error) {
-    if (error instanceof HostError && error.code === "HandleTaken") {
-      const takenDid = await resolveHostHandle(handle);
-      if (takenDid) {
-        await tryJoin(session, takenDid);
-        const joined = await membershipContact(session, otherDid);
-        if (joined) return finishContactGroup(session, joined, otherDid);
-      }
-    }
-    if (error instanceof HostError && error.code === "NotAllowed") {
-      return {
-        group: null,
-        blockers: [
-          "Starting a contact chat needs a founder account or a redeemed invite code on the group host.",
-        ],
-      };
-    }
-    return {
-      group: null,
-      blockers: [
-        errorMessage(error, "Could not open a messenger Space for this contact."),
-      ],
-    };
-  }
+  if (knownDid) return joinKnownContact(session, otherDid, knownDid);
+  return createOrRecoverContact(session, otherDid, handle);
 }
 
 export async function redeemContactInvites(session: MemberSession): Promise<void> {

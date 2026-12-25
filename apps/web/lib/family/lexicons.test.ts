@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   contactChatDescription,
   contactChatId,
+  sortedDidPair,
   contactChatPeer,
   groupChatId,
   inboxSpaceUri,
@@ -43,6 +44,8 @@ describe("family lexicons", () => {
   });
 
   it("identifies contact chat descriptions and peers", () => {
+    expect(sortedDidPair("did:plc:b", "did:plc:a")).toEqual(["did:plc:a", "did:plc:b"]);
+    expect(sortedDidPair("did:plc:a", "did:plc:b")).toEqual(["did:plc:a", "did:plc:b"]);
     const description = contactChatDescription("did:plc:b", "did:plc:a");
     expect(description).toBe("FamilySocial contact chat did:plc:a did:plc:b");
     expect(isContactChatDescription(description)).toBe(true);

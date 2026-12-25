@@ -58,8 +58,12 @@ export function isContactChatDescription(description: string | undefined): boole
   return Boolean(description?.includes(CONTACT_CHAT_MARKER));
 }
 
+export function sortedDidPair(didA: string, didB: string): [string, string] {
+  return didA.localeCompare(didB) <= 0 ? [didA, didB] : [didB, didA];
+}
+
 export function contactChatDescription(didA: string, didB: string): string {
-  const [left, right] = [didA, didB].sort();
+  const [left, right] = sortedDidPair(didA, didB);
   return `${CONTACT_CHAT_MARKER} ${left} ${right}`;
 }
 
