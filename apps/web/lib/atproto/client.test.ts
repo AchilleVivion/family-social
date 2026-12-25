@@ -107,7 +107,9 @@ describe("cookie session helpers", () => {
     const client = await getOAuthClient("http://127.0.0.1:3000");
     const cached = await getOAuthClient("http://127.0.0.1:3000");
     expect(cached).toBe(client);
-    expect(client.clientMetadata.scope).toBe("atproto");
+    expect(client.clientMetadata.scope).toBe(
+      "atproto transition:generic transition:chat.bsky",
+    );
     await expect(getClientJwks()).resolves.toEqual({ keys: [] });
   });
 

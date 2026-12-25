@@ -1,0 +1,362 @@
+import type { MemberSession } from "@/lib/atproto/session";
+import { pdsJson } from "@/lib/atproto/session";
+import { HostError, hostProcedure, hostQuery, groupSpaceProcedure } from "./host";
+import {
+  isMessengerOnlyDescription,
+  MESSENGER_ONLY_MARKER,
+  MESSENGER_SPACE_KEY,
+  MESSENGER_SPACE_TYPE,
+  MOMENTS_SPACE_KEY,
+  MOMENTS_SPACE_TYPE,
+  messengerSpaceUri,
+  momentsSpaceUri,
+} from "./lexicons";
+import { memberSpacePolicy } from "./policy";
+import type { FamilyGroup, GroupKind } from "./types";
+
+type GroupViewBasic = {
+  did: string;
+  handle: string;
+  displayName?: string;
+  memberCount?: number;
+};
+
+type SpaceView = {
+  uri: string;
+  spaceType: string;
+};
+
+type GroupDetailed = {
+  group: GroupViewBasic & {
+    description?: string;
+    memberCount?: number;
+  };
+  spaces?: SpaceView[];
+};
+
+export type ActorView = {
+  did: string;
+  handle?: string;
+  canCreateGroup?: boolean;
+};
+
+function spaceOfType(spaces: SpaceView[] | undefined, spaceType: string, skey: string) {
+  return (
+    spaces?.find((space) => space.uri.endsWith(`/${spaceType}/${skey}`))?.uri ??
+    spaces?.find((space) => space.spaceType === spaceType)?.uri ??
+    null
+  );
+}
+
+export function classifyGroup(opts: {
+  description?: string;
+  momentsSpace: string | null;
+  messengerSpace: string | null;
+}): GroupKind {
+  if (isMessengerOnlyDescription(opts.description)) return "messenger-only";
+  if (!opts.momentsSpace && opts.messengerSpace) return "messenger-only";
+  return "famileo";
+}
+
+export async function listActorGroups(session: MemberSession): Promise<GroupViewBasic[]> {
+  const groups: GroupViewBasic[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await hostQuery<{ groups: GroupViewBasic[]; cursor?: string }>(
+      session,
+      "org.atgrp.internal.getActorGroups",
+      { actor: session.did, limit: 100, cursor },
+    );
+    groups.push(...(page.groups ?? []));
+    cursor = page.cursor;
+  } while (cursor);
+  return groups;
+}
+
+export async function getGroupDetails(
+  session: MemberSession,
+  groupDid: string,
+): Promise<GroupDetailed> {
+  return hostQuery<GroupDetailed>(session, "org.atgrp.internal.getGroup", {
+    group: groupDid,
+  });
+}
+
+export async function requireMembership(
+  session: MemberSession,
+  groupDid: string,
+): Promise<GroupViewBasic> {
+  const groups = await listActorGroups(session);
+  const found = groups.find((group) => group.did === groupDid);
+  if (!found) {
+    throw new HostError(
+      403,
+      "NotAMember",
+      "You are not a member of that group.",
+    );
+  }
+  return found;
+}
+
+export async function loadFamilyGroup(
+  session: MemberSession,
+  basic: GroupViewBasic,
+): Promise<FamilyGroup> {
+  const details = await getGroupDetails(session, basic.did);
+  const description = details.group.description ?? "";
+  const momentsSpace = spaceOfType(details.spaces, MOMENTS_SPACE_TYPE, MOMENTS_SPACE_KEY);
+  const messengerSpace = spaceOfType(
+    details.spaces,
+    MESSENGER_SPACE_TYPE,
+    MESSENGER_SPACE_KEY,
+  );
+  return {
+    did: basic.did,
+    handle: details.group.handle || basic.handle,
+    name: details.group.displayName || basic.displayName || basic.handle,
+    description,
+    memberCount: details.group.memberCount ?? basic.memberCount ?? 0,
+    kind: classifyGroup({ description, momentsSpace, messengerSpace }),
+    momentsSpace,
+    messengerSpace,
+  };
+}
+
+export async function loadMembershipGroups(session: MemberSession): Promise<FamilyGroup[]> {
+  const basics = await listActorGroups(session);
+  const loaded = await Promise.all(basics.map((group) => loadFamilyGroup(session, group)));
+  return loaded;
+}
+
+export async function getActorSelf(session: MemberSession): Promise<ActorView> {
+  return hostQuery<ActorView>(session, "org.atgrp.internal.getActor", {
+    actor: session.did,
+  });
+}
+
+function addressHandle(label: string, hostUrl: string): string {
+  const domain = new URL(hostUrl).host;
+  const cleaned = label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!cleaned) {
+    throw new HostError(400, "InvalidHandle", "Enter a group address.");
+  }
+  return `${cleaned}.${domain}`;
+}
+
+async function ensureSpace(
+  session: MemberSession,
+  groupDid: string,
+  spaceType: string,
+  skey: string,
+  existing: string | null,
+): Promise<string> {
+  if (existing) return existing;
+  const uri =
+    skey === MOMENTS_SPACE_KEY && spaceType === MOMENTS_SPACE_TYPE
+      ? momentsSpaceUri(groupDid)
+      : messengerSpaceUri(groupDid);
+  try {
+    const created = await groupSpaceProcedure<{ space: string }>(
+      session,
+      groupDid,
+      uri,
+      "com.atproto.space.createSpace",
+      { spaceType, skey, policy: memberSpacePolicy() },
+    );
+    return created.space || uri;
+  } catch (error) {
+    if (error instanceof HostError && error.code === "SpaceAlreadyExists") {
+      return uri;
+    }
+    throw error;
+  }
+}
+
+export async function createFamilyGroup(
+  session: MemberSession,
+  input: {
+    displayName: string;
+    address: string;
+    kind: GroupKind;
+    inviteCode?: string;
+    hostUrl: string;
+  },
+): Promise<{ group: FamilyGroup; blockers: string[] }> {
+  const blockers: string[] = [];
+  if (input.inviteCode?.trim()) {
+    await hostProcedure(session, "org.atgrp.internal.redeemInviteCode", {
+      code: input.inviteCode.trim(),
+    });
+  }
+
+  const handle = addressHandle(input.address, input.hostUrl);
+  const description =
+    input.kind === "messenger-only"
+      ? MESSENGER_ONLY_MARKER
+      : `Famileo group for ${input.displayName}`;
+
+  const created = await hostProcedure<{ did: string }>(
+    session,
+    "org.atgrp.internal.createGroup",
+    {
+      handle,
+      displayName: input.displayName,
+      description,
+      joinPolicy: "invite",
+      metaPublicRead: true,
+    },
+  );
+
+  try {
+    if (input.kind === "famileo") {
+      await ensureSpace(
+        session,
+        created.did,
+        MOMENTS_SPACE_TYPE,
+        MOMENTS_SPACE_KEY,
+        null,
+      );
+    }
+    await ensureSpace(
+      session,
+      created.did,
+      MESSENGER_SPACE_TYPE,
+      MESSENGER_SPACE_KEY,
+      null,
+    );
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Group created, but modality Spaces could not be created: ${error.message}`
+        : "Group created, but modality Spaces could not be created.",
+    );
+  }
+
+  const group = await loadFamilyGroup(session, {
+    did: created.did,
+    handle,
+    displayName: input.displayName,
+  });
+  return { group, blockers };
+}
+
+export async function ensureGroupSpaces(
+  session: MemberSession,
+  group: FamilyGroup,
+): Promise<{ group: FamilyGroup; blockers: string[] }> {
+  const blockers: string[] = [];
+  if (group.kind === "famileo" && !group.momentsSpace) {
+    try {
+      group = {
+        ...group,
+        momentsSpace: await ensureSpace(
+          session,
+          group.did,
+          MOMENTS_SPACE_TYPE,
+          MOMENTS_SPACE_KEY,
+          group.momentsSpace,
+        ),
+      };
+    } catch (error) {
+      blockers.push(
+        error instanceof Error
+          ? `${group.name} has no moments Space, and one could not be created: ${error.message}`
+          : `${group.name} has no moments Space, and one could not be created.`,
+      );
+    }
+  }
+  if (!group.messengerSpace) {
+    try {
+      group = {
+        ...group,
+        messengerSpace: await ensureSpace(
+          session,
+          group.did,
+          MESSENGER_SPACE_TYPE,
+          MESSENGER_SPACE_KEY,
+          group.messengerSpace,
+        ),
+      };
+    } catch (error) {
+      blockers.push(
+        error instanceof Error
+          ? `${group.name} has no messenger Space, and one could not be created: ${error.message}`
+          : `${group.name} has no messenger Space, and one could not be created.`,
+      );
+    }
+  }
+  return { group, blockers };
+}
+
+export async function listMembers(
+  session: MemberSession,
+  groupDid: string,
+): Promise<{ did: string; handle?: string }[]> {
+  const members: { did: string; handle?: string }[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await hostQuery<{
+      members: { actor: { did: string; handle?: string } }[];
+      cursor?: string;
+    }>(session, "org.atgrp.internal.listMembers", {
+      group: groupDid,
+      limit: 100,
+      cursor,
+    });
+    for (const member of page.members ?? []) {
+      members.push({ did: member.actor.did, handle: member.actor.handle });
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  return members;
+}
+
+type SpaceRecord = {
+  uri: string;
+  cid: string;
+  repo: string;
+  value: Record<string, unknown>;
+  createdAt: string;
+};
+
+export async function listSpaceRecords(
+  session: MemberSession,
+  groupDid: string,
+  space: string,
+  collection?: string,
+): Promise<SpaceRecord[]> {
+  const records: SpaceRecord[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await hostQuery<{ records: SpaceRecord[]; cursor?: string }>(
+      session,
+      "org.atgrp.internal.listSpaceRecords",
+      { group: groupDid, space, collection, limit: 100, cursor },
+    );
+    records.push(...(page.records ?? []));
+    cursor = page.cursor;
+  } while (cursor);
+  return records;
+}
+
+export async function createMemberSpaceRecord(
+  session: MemberSession,
+  space: string,
+  collection: string,
+  record: Record<string, unknown>,
+): Promise<{ uri: string; cid: string }> {
+  return pdsJson(session, "/xrpc/com.atproto.space.createRecord", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      space,
+      repo: session.did,
+      collection,
+      record: { $type: collection, ...record },
+    }),
+  });
+}

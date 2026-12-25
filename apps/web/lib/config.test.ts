@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   clientMetadataUrl,
   getGroupHostUrl,
+  groupHostDid,
+  groupHostServiceDid,
   isLoopbackHost,
   originFromRequest,
   redirectUriForOrigin,
@@ -30,6 +32,15 @@ describe("group host URL", () => {
     delete process.env.NEXT_PUBLIC_GROUP_HOST_URL;
     delete process.env.NEXT_PUBLIC_GROUP_HOST_URL_DEV;
     expect(getGroupHostUrl()).toBeNull();
+  });
+
+  it("builds the group-host service DID from the host URL", () => {
+    expect(groupHostDid("https://family-social-group-host.fly.dev")).toBe(
+      "did:web:family-social-group-host.fly.dev",
+    );
+    expect(groupHostServiceDid("https://family-social-group-host.fly.dev")).toBe(
+      "did:web:family-social-group-host.fly.dev#atgrp",
+    );
   });
 });
 

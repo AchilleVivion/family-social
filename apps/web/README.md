@@ -2,7 +2,7 @@
 
 Next.js App Router (TypeScript) UI for the family moments + messenger app.
 
-The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, the left panel shows the real signed-in handle. Groups, the moments feed, and messenger stay placeholder sample data.
+The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, FamilySocial loads the signed-in user's Famileo groups from the group host, shows real moments for the selected group, and lists messenger chats. Home is a combined view of every Famileo group the user belongs to. Family posts and messages stay on member PDSes and group Spaces; this server does not store them.
 
 ## Run locally
 
@@ -17,17 +17,34 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). ATProto loopback OAuth requ
 
 Copy `.env.example` to `.env.local` and fill values when ready.
 
+`NEXT_PUBLIC_GROUP_HOST_URL` is preferred; otherwise `NEXT_PUBLIC_GROUP_HOST_URL_DEV` (Fly default `https://family-social-group-host.fly.dev`).
+
 ## Vercel
 
 - Import the **family-social** monorepo.
 - Set **Root Directory** to `apps/web`.
 - Set `AUTH_SECRET` (session cookie encryption).
+- Set `NEXT_PUBLIC_GROUP_HOST_URL` or `NEXT_PUBLIC_GROUP_HOST_URL_DEV`.
 - Optional: `ATPROTO_PRIVATE_KEY` (ES256 private JWK) for a confidential client.
 - Attach the app domain (Achille). Bluesky must be able to fetch `/oauth-client-metadata.json` on that public origin.
 - Preview deploys use the deployment host as `client_id`. Vercel Deployment Protection can block that fetch until a bypass or public preview is set.
 
 Sessions are encrypted cookies. Family posts are not stored on this server.
 
-## Auth status
+## Auth and Spaces
 
-Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console. Group OAuth against `NEXT_PUBLIC_GROUP_HOST_URL` (or `NEXT_PUBLIC_GROUP_HOST_URL_DEV` until a custom domain) is a later step.
+Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console.
+
+The app requests `atproto transition:generic transition:chat.bsky`. Bluesky currently advertises those transitional scopes and does not advertise granular `space:` scopes. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS.
+
+Old sessions that only have the `atproto` login scope must sign in again.
+
+Creating a group needs a founder account or a redeemed invite code (`describeServer` currently reports `inviteCodeRequired: true`). Creating modality Spaces needs a group admin (`space.create`) and `org.atgrp.internal.getGroupAuth`.
+
+## Data sources
+
+- Left list: `org.atgrp.internal.getActorGroups` for the signed-in DID, Famileo groups only.
+- Home feed: moments from every Famileo group the user belongs to.
+- Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`.
+- Messenger: Famileo group chats, messenger-only groups (`FamilySocial messenger-only group` in the group description), follows, family members, and Bluesky DMs when `transition:chat.bsky` is granted.
+- A user who is not in a group cannot load that group's feed, messages, or photo blobs.

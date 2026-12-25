@@ -3,7 +3,12 @@
  * Login itself is the member PDS / Bluesky OAuth flow, not the group console.
  */
 
-export const ATPROTO_SCOPE = "atproto";
+/**
+ * Bluesky currently advertises only transitional OAuth scopes.
+ * `transition:generic` is required for PDS resource access, service auth, and Spaces.
+ * `transition:chat.bsky` unlocks Bluesky DMs when the PDS allows them.
+ */
+export const ATPROTO_SCOPE = "atproto transition:generic transition:chat.bsky";
 export const OAUTH_CALLBACK_PATH = "/api/auth/callback";
 export const CLIENT_METADATA_PATH = "/oauth-client-metadata.json";
 export const JWKS_PATH = "/.well-known/jwks.json";
@@ -28,6 +33,14 @@ export function getGroupHostUrl(): string | null {
   const staging = process.env.NEXT_PUBLIC_GROUP_HOST_URL_DEV?.trim();
   if (staging) return stripTrailingSlash(staging);
   return null;
+}
+
+export function groupHostServiceDid(hostUrl: string): string {
+  return `did:web:${new URL(hostUrl).host}#atgrp`;
+}
+
+export function groupHostDid(hostUrl: string): string {
+  return `did:web:${new URL(hostUrl).host}`;
 }
 
 export function originFromRequest(request: Request): string {

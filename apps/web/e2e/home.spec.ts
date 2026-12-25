@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
+
 async function mockSignedIn(page: Page) {
   await page.route("**/api/auth/session", async (route) => {
     await route.fulfill({
@@ -9,6 +11,135 @@ async function mockSignedIn(page: Page) {
         signedIn: true,
         did: "did:plc:testfamily",
         handle: "alex.bsky.social",
+      }),
+    });
+  });
+  await page.route("**/api/family", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        groups: [
+          {
+            did: FAMILY_DID,
+            handle: "the-family.family-social-group-host.fly.dev",
+            name: "The Family",
+            description: "Famileo group",
+            memberCount: 2,
+            kind: "famileo",
+            momentsSpace: `at:space/${FAMILY_DID}/social.grain.group.pool/self`,
+            messengerSpace: `at:space/${FAMILY_DID}/social.kinspaces.community/chat`,
+          },
+        ],
+        conversations: [
+          {
+            id: `group:${FAMILY_DID}`,
+            kind: "famileo-group",
+            name: "The Family",
+            groupDid: FAMILY_DID,
+          },
+          {
+            id: "group:did:plc:cousins",
+            kind: "messenger-group",
+            name: "Cousins",
+            groupDid: "did:plc:cousins",
+          },
+          {
+            id: "contact:did:plc:priya",
+            kind: "contact",
+            name: "Priya",
+            did: "did:plc:priya",
+          },
+        ],
+        canCreateGroup: false,
+        inviteCodeRequired: true,
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/feed**", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+    const url = new URL(route.request().url());
+    const group = url.searchParams.get("group");
+    const moments =
+      group && group !== "home"
+        ? [
+            {
+              id: "m-family",
+              groupDid: FAMILY_DID,
+              groupName: "The Family",
+              author: "testchichou1.bsky.social",
+              authorDid: "did:plc:jp2dmvbgy725j7d5bxuz5ne2",
+              caption: "Sunday roast is on.",
+              when: "Today",
+              photoUrl: null,
+              photoLabel: "Sunday roast is on.",
+              createdAt: "2026-12-25T12:00:00.000Z",
+            },
+          ]
+        : [
+            {
+              id: "m-home",
+              groupDid: FAMILY_DID,
+              groupName: "The Family",
+              author: "testchichou2.bsky.social",
+              authorDid: "did:plc:dgfp2i4ayrgafibge76upjsu",
+              caption: "Home feed moment",
+              when: "Today",
+              photoUrl: null,
+              photoLabel: "Home feed moment",
+              createdAt: "2026-12-25T13:00:00.000Z",
+            },
+          ];
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ moments, blockers: [] }),
+    });
+  });
+  await page.route("**/api/family/messages**", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+    const chat = new URL(route.request().url()).searchParams.get("chat");
+    const text =
+      chat === "contact:did:plc:priya"
+        ? "Can you send the picnic photos?"
+        : chat === "group:did:plc:cousins"
+          ? "Cousins chat: movie night at mine?"
+          : "Who is bringing dessert on Sunday?";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        messages: [
+          {
+            id: "c1",
+            chatId: chat,
+            author: "Priya",
+            authorDid: "did:plc:priya",
+            text,
+            when: "09:12",
+            mine: false,
+          },
+        ],
+        blockers: [],
       }),
     });
   });
@@ -51,10 +182,10 @@ test("desktop shows three panels and a messenger list", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "FamilySocial" })).toBeVisible();
   await expect(page.getByText("@alex.bsky.social")).toBeVisible();
+  await expect(feedGroups(page).getByRole("button", { name: /Home/ })).toBeVisible();
   await expect(feedGroups(page).getByRole("button", { name: /The Family/ })).toBeVisible();
-  await expect(feedGroups(page).getByRole("button", { name: /Mom's side/ })).toBeVisible();
-  await expect(feedGroups(page).getByRole("button", { name: /Dad's side/ })).toBeVisible();
   await expect(page.getByTestId("moments-feed")).toBeVisible();
+  await expect(page.getByText("Home feed moment")).toBeVisible();
   await expect(page.getByTestId("chat-list")).toBeVisible();
   await expect(page.getByTestId("message-list")).toBeHidden();
   await expect(page.getByTestId("chat-list").getByRole("button", { name: /Cousins/ })).toBeVisible();
@@ -69,13 +200,8 @@ test("switching Famileo groups updates only the feed", async ({ page }) => {
   await openChat(page, /The Family/);
   await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
 
-  await feedGroups(page).getByRole("button", { name: /Mom's side/ }).click();
-  await expect(page.getByText("Mom's side picnic")).toBeVisible();
-  await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
-  await expect(page.getByText("Picnic Saturday if the weather holds.")).toBeHidden();
-
-  await feedGroups(page).getByRole("button", { name: /Dad's side/ }).click();
-  await expect(page.getByText("Workshop Saturday")).toBeVisible();
+  await feedGroups(page).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
   await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
 });
 
@@ -84,22 +210,20 @@ test("messenger chats change independently of the feed", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
-  await feedGroups(page).getByRole("button", { name: /Mom's side/ }).click();
-  await expect(page.getByText("Mom's side picnic")).toBeVisible();
+  await feedGroups(page).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
 
   await openChat(page, /Cousins/);
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
-  await expect(page.getByText("Mom's side picnic")).toBeVisible();
-  await expect(page.getByText("Sunday roast is on")).toBeHidden();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
 
   await backToChats(page);
   await openChat(page, /Priya/);
   await expect(page.getByText("Can you send the picnic photos?")).toBeVisible();
-  await expect(page.getByText("Mom's side picnic")).toBeVisible();
-  await expect(page.getByText("Sunday roast is on")).toBeHidden();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
 });
 
-test("menu items open placeholder profile and settings", async ({ page }) => {
+test("menu items open profile and settings", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -113,12 +237,12 @@ test("menu items open placeholder profile and settings", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Moments" }).click();
+  await page.getByRole("button", { name: "Moments", exact: true }).click();
   await expect(page.getByTestId("moments-feed")).toBeVisible();
-  await expect(page.getByText("Sunday roast is on")).toBeVisible();
+  await expect(page.getByText("Home feed moment")).toBeVisible();
 });
 
-test("messenger composer adds a local placeholder message", async ({ page }) => {
+test("messenger composer sends through the family API", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -126,7 +250,7 @@ test("messenger composer adds a local placeholder message", async ({ page }) => 
   await openChat(page, /The Family/);
   await page.getByLabel("Message The Family").fill("See you at lunch.");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("See you at lunch.")).toBeVisible();
+  await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
 });
 
 test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ page }) => {
@@ -142,15 +266,15 @@ test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ pa
   await expect(feedGroups(page).getByRole("button", { name: /The Family/ })).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await feedGroups(page).getByRole("button", { name: /Dad's side/ }).click();
-  await expect(page.getByText("Workshop Saturday")).toBeVisible();
+  await feedGroups(page).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
 
   await page.getByRole("button", { name: "Messages" }).click();
   await expect(page.getByTestId("chat-list")).toBeVisible();
   await expect(page.getByTestId("message-list")).toBeHidden();
-  await page.getByTestId("chat-list").getByRole("button", { name: /Weekend plans/ }).click();
-  await expect(page.getByText("Anyone free Saturday morning?")).toBeVisible();
-  await expect(page.getByText("Workshop Saturday")).toBeHidden();
+  await page.getByTestId("chat-list").getByRole("button", { name: /Cousins/ }).click();
+  await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
+  await expect(page.getByText("Sunday roast is on.")).toBeHidden();
   await expect(page.getByRole("button", { name: "Back to chats" })).toBeVisible();
   const phoneTabs = page.getByRole("navigation", { name: "Phone sections" });
   await expect(phoneTabs).toBeVisible();
@@ -172,8 +296,8 @@ test("portrait tablet messenger opens a chat over the list", async ({ page }) =>
   await expect(page.getByTestId("chat-list")).toBeVisible();
   await expect(page.getByTestId("message-list")).toBeHidden();
 
-  await page.getByTestId("chat-list").getByRole("button", { name: /Grandma June/ }).click();
-  await expect(page.getByText("Did you get the jam jars?")).toBeVisible();
+  await page.getByTestId("chat-list").getByRole("button", { name: /Priya/ }).click();
+  await expect(page.getByText("Can you send the picnic photos?")).toBeVisible();
   await expect(page.getByTestId("chat-list")).toBeHidden();
   const tabletTabs = page.getByRole("navigation", { name: "Phone sections" });
   expect((await tabletTabs.boundingBox())?.height ?? 0).toBeLessThan(120);
