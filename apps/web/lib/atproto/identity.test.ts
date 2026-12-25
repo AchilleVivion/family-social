@@ -28,6 +28,16 @@ describe("resolveHandleForDid", () => {
     );
   });
 
+  it("returns null for an empty did:web host or a failed fetch", async () => {
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 404 }));
+    await expect(
+      resolveHandleForDid("did:web:", fetchImpl as unknown as typeof fetch),
+    ).resolves.toBeNull();
+    await expect(
+      resolveHandleForDid("did:plc:abc", fetchImpl as unknown as typeof fetch),
+    ).resolves.toBeNull();
+  });
+
   it("returns null when the document has no handle", async () => {
     const fetchImpl = vi.fn(async () => Response.json({}));
     await expect(

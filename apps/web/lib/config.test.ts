@@ -55,4 +55,13 @@ describe("app origin", () => {
       "https://family-social.vercel.app/oauth-client-metadata.json",
     );
   });
+
+  it("uses the Host header and request protocol when unproxied", () => {
+    const origin = originFromRequest(
+      new Request("https://app.example/api/auth/login", {
+        headers: { host: "app.example" },
+      }),
+    );
+    expect(origin).toBe("https://app.example");
+  });
 });

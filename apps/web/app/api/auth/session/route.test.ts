@@ -30,4 +30,10 @@ describe("GET /api/auth/session", () => {
       handle: "alice.bsky.social",
     });
   });
+
+  it("returns signed out when session lookup throws", async () => {
+    vi.mocked(getSignedInProfile).mockRejectedValue(new Error("AUTH_SECRET"));
+    const response = await GET();
+    await expect(response.json()).resolves.toEqual({ signedIn: false });
+  });
 });

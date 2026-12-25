@@ -31,9 +31,23 @@ describe("auth secrets", () => {
     expect(getPrivateKeyJwk()).toBe('{"kty":"EC"}');
   });
 
+  it("falls back to PRIVATE_KEY", () => {
+    delete process.env.ATPROTO_PRIVATE_KEY;
+    process.env.PRIVATE_KEY = '{"kty":"EC","kid":"legacy"}';
+    expect(getPrivateKeyJwk()).toBe('{"kty":"EC","kid":"legacy"}');
+  });
+
   it("disables SSRF protection outside production", () => {
     vi.stubEnv("NODE_ENV", "test");
     delete process.env.ATPROTO_DISABLE_SSRF;
+    expect(shouldDisableSsrfProtection()).toBe(true);
+  });
+
+  it("keeps SSRF protection in production unless overridden", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.ATPROTO_DISABLE_SSRF;
+    expect(shouldDisableSsrfProtection()).toBe(false);
+    process.env.ATPROTO_DISABLE_SSRF = "1";
     expect(shouldDisableSsrfProtection()).toBe(true);
   });
 });

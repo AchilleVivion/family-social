@@ -23,4 +23,8 @@ describe("initialsFromHandle", () => {
   it("uses the first handle label", () => {
     expect(initialsFromHandle("alice.bsky.social")).toBe("AL");
   });
+
+  it("falls back when the handle has no letters", () => {
+    expect(initialsFromHandle("...")).toBe("FS");
+  });
 });

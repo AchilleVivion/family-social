@@ -7,6 +7,7 @@ export const SESSION_COOKIE = "fs_oauth_session";
 const CHUNK_SIZE = 3500;
 const MAX_CHUNKS = 8;
 const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
 
 export type CookieOptions = {
   httpOnly: boolean;
@@ -38,7 +39,9 @@ function keyFromSecret(secret: string): Buffer {
 
 export function encryptJson(value: unknown, secret = getAuthSecret()): string {
   const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv("aes-256-gcm", keyFromSecret(secret), iv);
+  const cipher = createCipheriv("aes-256-gcm", keyFromSecret(secret), iv, {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   const encrypted = Buffer.concat([
     cipher.update(JSON.stringify(value), "utf8"),
     cipher.final(),
@@ -50,9 +53,12 @@ export function decryptJson<T>(payload: string, secret = getAuthSecret()): T | n
   try {
     const buffer = Buffer.from(payload, "base64url");
     const iv = buffer.subarray(0, IV_LENGTH);
-    const tag = buffer.subarray(IV_LENGTH, IV_LENGTH + 16);
-    const encrypted = buffer.subarray(IV_LENGTH + 16);
-    const decipher = createDecipheriv("aes-256-gcm", keyFromSecret(secret), iv);
+    const tag = buffer.subarray(IV_LENGTH, IV_LENGTH + AUTH_TAG_LENGTH);
+    if (tag.length !== AUTH_TAG_LENGTH) return null;
+    const encrypted = buffer.subarray(IV_LENGTH + AUTH_TAG_LENGTH);
+    const decipher = createDecipheriv("aes-256-gcm", keyFromSecret(secret), iv, {
+      authTagLength: AUTH_TAG_LENGTH,
+    });
     decipher.setAuthTag(tag);
     const json = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString(
       "utf8",

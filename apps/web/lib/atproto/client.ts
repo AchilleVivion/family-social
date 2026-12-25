@@ -37,7 +37,7 @@ const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 
 const clients = new Map<string, Promise<NodeOAuthClient>>();
 
-class FallbackHandleResolver implements HandleResolver {
+export class FallbackHandleResolver implements HandleResolver {
   constructor(
     private readonly primary: HandleResolver,
     private readonly fallback: HandleResolver,
@@ -118,7 +118,7 @@ export async function clearOAuthCookies(jar?: CookieJar): Promise<void> {
   clearChunkedCookie(cookies, STATE_COOKIE);
 }
 
-function cookieStateStore() {
+export function cookieStateStore() {
   return {
     async get(key: string): Promise<NodeSavedState | undefined> {
       const map = await readStateMap(await nextCookieJar());
@@ -139,7 +139,7 @@ function cookieStateStore() {
   };
 }
 
-function cookieSessionStore() {
+export function cookieSessionStore() {
   return {
     async get(key: string): Promise<NodeSavedSession | undefined> {
       const saved = await readSavedSession();

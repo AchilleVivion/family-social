@@ -41,4 +41,22 @@ describe("encrypted cookies", () => {
     clearChunkedCookie(jar, "fs_oauth_session");
     expect(readChunkedCookie(jar, "fs_oauth_session")).toBeNull();
   });
+
+  it("reads a legacy unchunked cookie and rejects oversized writes", () => {
+    const jar = memoryJar();
+    jar.set("fs_oauth_session", "legacy", {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60,
+    });
+    expect(readChunkedCookie(jar, "fs_oauth_session")).toBe("legacy");
+    expect(() => writeChunkedCookie(jar, "fs_oauth_session", "", 60)).toThrow(
+      /too large/,
+    );
+    expect(() =>
+      writeChunkedCookie(jar, "fs_oauth_session", "a".repeat(3500 * 9), 60),
+    ).toThrow(/too large/);
+  });
 });
