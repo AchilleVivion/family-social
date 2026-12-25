@@ -65,7 +65,7 @@ function paneClass(base: string, active: boolean, extra = "") {
 export function AppShell() {
   const [groupId, setGroupId] = useState<GroupId>("family");
   const [chatId, setChatId] = useState<ChatId>("chat-family");
-  const [phoneChatOpen, setPhoneChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [menuId, setMenuId] = useState<MenuId>("moments");
   const [phonePane, setPhonePane] = useState<PhonePane>("moments");
   const [drafts, setDrafts] = useState(emptyDrafts);
@@ -83,7 +83,7 @@ export function AppShell() {
     const node = messageListRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [chatId, thread.length, phonePane, phoneChatOpen]);
+  }, [chatId, thread.length, phonePane, chatOpen]);
 
   function selectGroup(next: GroupId) {
     setGroupId(next);
@@ -94,7 +94,7 @@ export function AppShell() {
 
   function selectChat(next: ChatId) {
     setChatId(next);
-    setPhoneChatOpen(true);
+    setChatOpen(true);
     setPhonePane("messages");
   }
 
@@ -133,7 +133,7 @@ export function AppShell() {
       <header className="phone-topbar">
         <p className="brand-kicker">FamilySocial</p>
         <h1 className="phone-title">
-          {phoneHeading(phonePane, phoneChatOpen, conversation.name, group.name)}
+          {phoneHeading(phonePane, chatOpen, conversation.name, group.name)}
         </h1>
       </header>
 
@@ -156,14 +156,14 @@ export function AppShell() {
         />
         <MessengerPane
           phonePane={phonePane}
-          phoneChatOpen={phoneChatOpen}
+          chatOpen={chatOpen}
           chatId={chatId}
           conversation={conversation}
           thread={thread}
           draft={drafts[chatId]}
           messageListRef={messageListRef}
           onSelectChat={selectChat}
-          onCloseChat={() => setPhoneChatOpen(false)}
+          onCloseChat={() => setChatOpen(false)}
           onDraftChange={(value) =>
             setDrafts((current) => ({ ...current, [chatId]: value }))
           }
@@ -180,7 +180,7 @@ export function AppShell() {
         }}
         onMessages={() => {
           setPhonePane("messages");
-          setPhoneChatOpen(false);
+          setChatOpen(false);
         }}
       />
     </div>
@@ -332,7 +332,7 @@ function CenterPane({
 
 function MessengerPane({
   phonePane,
-  phoneChatOpen,
+  chatOpen,
   chatId,
   conversation,
   thread,
@@ -344,7 +344,7 @@ function MessengerPane({
   onSend,
 }: Readonly<{
   phonePane: PhonePane;
-  phoneChatOpen: boolean;
+  chatOpen: boolean;
   chatId: ChatId;
   conversation: Conversation;
   thread: ChatMessage[];
@@ -360,7 +360,7 @@ function MessengerPane({
       className={paneClass(
         "pane pane-right",
         phonePane === "messages",
-        phoneChatOpen ? "is-chat-open" : "",
+        chatOpen ? "is-chat-open" : "",
       )}
       aria-label="Messenger"
     >
@@ -392,14 +392,19 @@ function MessengerPane({
         </section>
 
         <section className="chat-thread" aria-label={`${conversation.name} thread`}>
-          <div className="center-head">
+          <div className="center-head chat-thread-head">
+            <button
+              type="button"
+              className="chat-back"
+              onClick={onCloseChat}
+              aria-label="Back to chats"
+            >
+              <span aria-hidden="true">←</span>
+            </button>
             <div>
               <p className="brand-kicker">{conversationKindLabel(conversation.kind)}</p>
               <h2>{conversation.name}</h2>
             </div>
-            <button type="button" className="chat-back" onClick={onCloseChat}>
-              Chats
-            </button>
           </div>
           <div
             className="message-list"

@@ -1,23 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --pink: #e0007a;
   --purple: #9b4d9b;
-  --blue: #0033a0;
-  --pink-soft: #fde6f2;
+  --purple-deep: #7a3d7a;
   --purple-soft: #f4eaf4;
-  --blue-soft: #e7ecf8;
-  --paper: #f7f1f8;
+  --paper: #f4eaf4;
   --surface: #ffffff;
   --ink: #1b1430;
   --muted: #5c5470;
   --line: #e3d5ea;
-  --accent: var(--pink);
-  --accent-soft: var(--pink-soft);
-  --mine: #f6d4ea;
+  --accent: var(--purple);
+  --accent-soft: var(--purple-soft);
+  --mine: #ead6ea;
   --shadow: 0 8px 24px rgb(27 20 48 / 10%);
-  --on-blue: #ffffff;
-  --on-blue-muted: #d5ddf5;
+  --on-purple: #ffffff;
+  --on-purple-muted: #ffffff;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -39,8 +36,15 @@ body {
 }
 
 button,
-textarea {
+textarea,
+input {
   font: inherit;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--purple);
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 button {
@@ -82,12 +86,13 @@ button {
 }
 
 .pane-left {
-  background: var(--blue);
-  color: var(--on-blue);
+  background: var(--purple);
+  color: var(--on-purple);
 }
 
-.pane-right {
-  background: var(--purple-soft);
+.pane-right,
+.pane-center {
+  background: var(--paper);
 }
 
 .pane-scroll,
@@ -122,7 +127,7 @@ button {
 .pane-left .muted,
 .pane-left .signed-in small,
 .pane-left .group-item .muted {
-  color: var(--on-blue-muted);
+  color: var(--on-purple-muted);
 }
 
 .brand-block h1 {
@@ -161,23 +166,19 @@ button {
   flex: 0 0 auto;
 }
 
-.avatar-warm {
-  background: var(--pink-soft);
-  color: var(--pink);
+.avatar-warm,
+.avatar-purple {
+  background: var(--purple-soft);
+  color: var(--purple-deep);
 }
 
 .avatar-ink {
-  background: var(--blue-soft);
-  color: var(--blue);
-}
-
-.avatar-purple {
-  background: var(--purple-soft);
-  color: var(--purple);
+  background: #ead6ea;
+  color: var(--purple-deep);
 }
 
 .pane-left .avatar-warm {
-  background: #1a47b8;
+  background: var(--purple-deep);
   color: #ffffff;
 }
 
@@ -221,8 +222,8 @@ button {
 
 .pane-left .menu-item,
 .pane-left .group-item {
-  background: #0a3cb0;
-  border-color: #7ea0e0;
+  background: var(--purple-deep);
+  border-color: #c9a0c9;
   color: #ffffff;
 }
 
@@ -230,20 +231,20 @@ button {
 .group-item.is-selected,
 .chat-item.is-selected,
 .phone-tabs button.is-selected {
-  border-color: var(--pink);
-  background: var(--pink-soft);
+  border-color: var(--purple);
+  background: var(--purple-soft);
   color: var(--ink);
 }
 
 .pane-left .menu-item.is-selected,
 .pane-left .group-item.is-selected {
-  background: var(--pink);
-  border-color: var(--pink);
-  color: white;
+  background: #ffffff;
+  border-color: #ffffff;
+  color: var(--purple-deep);
 }
 
 .pane-left .group-item.is-selected .muted {
-  color: rgb(255 255 255 / 92%);
+  color: var(--muted);
 }
 
 .group-item,
@@ -274,19 +275,23 @@ button {
   align-items: flex-end;
   gap: 0.75rem;
   padding: 0.9rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.pane-right .center-head {
+  border-bottom: 1px solid transparent;
   background: var(--purple);
   color: white;
-  border-bottom-color: transparent;
 }
 
-.pane-right .center-head .brand-kicker,
-.pane-right .center-head .muted {
-  color: #f4e6f4;
+.center-head .brand-kicker,
+.center-head .muted {
+  color: var(--on-purple-muted);
+}
+
+.chat-thread-head {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.chat-thread-head > div {
+  min-width: 0;
 }
 
 .share-stub {
@@ -324,13 +329,26 @@ button {
 }
 
 .moment-photo {
+  position: relative;
   min-height: 12.5rem;
   display: flex;
   align-items: flex-end;
   padding: 0.9rem;
   color: white;
   font-weight: 650;
-  text-shadow: 0 1px 8px rgb(0 0 0 / 35%);
+}
+
+.moment-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgb(27 20 48 / 55%));
+  pointer-events: none;
+}
+
+.moment-photo span {
+  position: relative;
+  z-index: 1;
 }
 
 .moment-card p {
@@ -404,26 +422,29 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.messenger-shell {
   height: 100%;
 }
 
 .chat-list {
   padding: 0.7rem;
-  max-height: 18rem;
+  flex: 1;
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
 }
 
-.chat-thread {
-  flex: 1;
+.pane-right:not(.is-chat-open) .chat-thread,
+.pane-right.is-chat-open .chat-directory {
+  display: none;
 }
 
 .chat-back {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  padding-inline: 0.7rem;
   text-align: center;
+  font-size: 1.35rem;
+  line-height: 1;
   background: white;
   color: var(--purple);
   border-color: white;
@@ -495,21 +516,25 @@ button {
 
 button:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--pink);
+  outline: 2px solid var(--purple);
   outline-offset: 2px;
+}
+
+.pane-left button:focus-visible {
+  outline-color: #ffffff;
 }
 
 @media (max-width: 899px) {
   .phone-topbar {
     display: block;
     padding: calc(0.7rem + var(--safe-top)) 1rem 0.7rem;
-    background: var(--blue);
+    background: var(--purple);
     color: white;
     border-bottom: 0;
   }
 
   .phone-topbar .brand-kicker {
-    color: var(--on-blue-muted);
+    color: var(--on-purple-muted);
   }
 
   .phone-title {
@@ -546,22 +571,16 @@ textarea:focus-visible {
     margin-top: 1rem;
   }
 
-  .chat-list {
-    max-height: none;
-    flex: 1;
+  .app-shell:has(.pane-right.is-phone-active.is-chat-open) {
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .pane-right:not(.is-chat-open) .chat-thread {
+  .app-shell:has(.pane-right.is-phone-active.is-chat-open) .phone-topbar {
     display: none;
   }
 
-  .pane-right.is-chat-open .chat-directory {
-    display: none;
-  }
-
-  .chat-back {
-    display: inline-flex;
-    align-items: center;
+  .pane-right.is-chat-open .chat-thread-head {
+    padding-top: calc(0.9rem + var(--safe-top));
   }
 }
 
@@ -589,10 +608,6 @@ textarea:focus-visible {
 
   .phone-menu-detail {
     display: none;
-  }
-
-  .pane-center {
-    background: var(--paper);
   }
 
   .pane-center .pane-scroll {
