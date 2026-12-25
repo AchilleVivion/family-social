@@ -1,6 +1,8 @@
 # FamilySocial web (`apps/web`)
 
-Next.js App Router (TypeScript) placeholder for the family moments + messenger UI.
+Next.js App Router (TypeScript) front model for the family moments + messenger UI.
+
+The home page is a responsive placeholder: left menu and groups, center Famileo-like feed, right messenger. Wide layouts show three panels; phones use bottom tabs. Content is local sample data — no live OAuth, group-host, or messenger backend.
 
 ## Run locally
 
