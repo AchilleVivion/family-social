@@ -308,6 +308,13 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .menu-item,
 .group-item,
 .chat-item,
@@ -756,10 +763,6 @@ textarea:focus-visible {
 
   .phone-tabs button {
     text-align: center;
-  }
-
-  .desktop-menu-detail {
-    display: none;
   }
 
   .pane-left .brand-block .brand-kicker,
@@ -1265,4 +1268,125 @@ textarea:focus-visible {
 .comment-item p {
   margin: 0.2rem 0 0;
   padding: 0;
+}
+
+.cog-button {
+  margin-left: auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--purple-deep);
+  color: white;
+  font-size: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-thread-head .cog-button {
+  margin-left: auto;
+}
+
+.center-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.avatar-photo {
+  object-fit: cover;
+  padding: 0;
+}
+
+.icon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.icon-picker button {
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: white;
+  text-align: center;
+}
+
+.icon-picker button.is-selected {
+  border-color: var(--purple);
+  background: var(--purple-soft);
+}
+
+.danger-panel,
+.conversation-members,
+.contact-request-form,
+.settings-field {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.danger-button {
+  min-height: 2.4rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: #8a1f4d;
+  color: white;
+}
+
+.settings-field select {
+  min-height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.7rem;
+}
+
+html[data-theme="ocean"] {
+  --purple: #2b6cb0;
+  --purple-deep: #1f4e86;
+  --purple-soft: #e4eef8;
+  --paper: #e8f1f8;
+  --ink: #102033;
+  --muted: #4d6278;
+  --line: #c9d8e8;
+  --mine: #d5e6f5;
+}
+
+html[data-theme="night"] {
+  --purple: #8b7cc9;
+  --purple-deep: #5c4f96;
+  --purple-soft: #2a2440;
+  --paper: #161225;
+  --surface: #221c33;
+  --ink: #f4eefc;
+  --muted: #c3b8d6;
+  --line: #3b3454;
+  --mine: #3a3158;
+  --on-purple: #ffffff;
+  --shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+html[data-theme="night"] .login-card,
+html[data-theme="night"] .detail-card,
+html[data-theme="night"] .moment-card,
+html[data-theme="night"] .bubble,
+html[data-theme="night"] .modal-card,
+html[data-theme="night"] .chat-list,
+html[data-theme="night"] .composer,
+html[data-theme="night"] .settings-list li,
+html[data-theme="night"] .settings-list label {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+html[data-theme="night"] .composer textarea,
+html[data-theme="night"] .modal-card input,
+html[data-theme="night"] .modal-card textarea,
+html[data-theme="night"] .settings-field select {
+  background: #1a1528;
+  color: var(--ink);
 }

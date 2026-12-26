@@ -1,8 +1,8 @@
 # FamilySocial web (`apps/web`)
 
-Next.js App Router (TypeScript) UI for the family moments + messenger app.
+Next.js App Router (TypeScript) UI for the family moments + messages app.
 
-The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, FamilySocial loads the signed-in user's Famileo groups from the group host, shows real moments for the selected group, and lists messenger chats. Home is a combined view of every Famileo group the user belongs to. Family posts and messages stay on member PDSes and group Spaces; this server does not store them.
+The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, FamilySocial loads the signed-in user's Moments groups from the group host, shows real moments for the selected group, and lists message chats. Home is a combined view of every Moments group the user belongs to. Family posts and messages stay on member PDSes and group Spaces; this server does not store them.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ Sessions are encrypted cookies. Family posts are not stored on this server.
 
 Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console.
 
-The app requests `atproto transition:generic` plus Space scopes for moments, messenger, and the member inbox. Moments writes now include `social.grain.comment` and `social.familysocial.moment.reaction`. Bluesky authorization-server metadata still lists only transitional scopes, but the member PDS rejects Space writes that lack the matching `space:` grant. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messenger does not use Bluesky chat. Messages are not stored on this server.
+The app requests `atproto transition:generic` plus Space scopes for moments, messages, and the member inbox. Moments writes now include `social.grain.comment` and `social.familysocial.moment.reaction`. Bluesky authorization-server metadata still lists only transitional scopes, but the member PDS rejects Space writes that lack the matching `space:` grant. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messages does not use Bluesky chat. Messages are not stored on this server.
 
 Sessions that lack `transition:generic`, those Space scopes, or the comment and reaction collections must sign in again.
 
@@ -43,10 +43,10 @@ Creating a group needs a founder account or a redeemed invite code (`describeSer
 
 ## Data sources
 
-- Left list: `org.atgrp.internal.getActorGroups` for the signed-in DID, Famileo groups only.
-- Home feed: moments from every Famileo group the user belongs to.
+- Left list: `org.atgrp.internal.getActorGroups` for the signed-in DID, Moments groups only.
+- Home feed: moments from every Moments group the user belongs to.
 - Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`. Comments use `social.grain.comment`. Emoji reactions use `social.familysocial.moment.reaction`. Group invites use the existing group-host inbox write of `org.atgrp.invite`, then `org.atgrp.requestJoin`. An administrator removes a member by deleting that person's `org.atgrp.membership` record in the members Space as the group.
-- Messenger: Famileo group chats and messenger-only groups (`FamilySocial messenger-only group` in the group description) read and write `social.kinspaces.chat.message` in that group's messenger Space. Contacts are follows and family members. Each contact pair gets its own two-person group (`FamilySocial contact chat` plus both DIDs) and messenger Space. Those contact groups stay off the Famileo list.
-- Live messenger updates use a short Server-Sent Events stream (`/api/family/messages/live`) that re-reads member Spaces. Vercel closes the stream at the function duration limit; the browser reconnects, and `/api/family/messages/inbox` is the fallback poll. Message bodies are not stored on this server.
+- Messages: Moments group chats and messages-only groups (`FamilySocial messenger-only group` in the group description) read and write `social.kinspaces.chat.message` in that group's messages Space. Contacts include every group the user belongs to, every user they share a group with, and contacts added by Bluesky handle after the other person accepts from Notifications. Each contact pair gets its own two-person group (`FamilySocial contact chat` plus both DIDs) and messages Space. Those contact groups stay off the Moments list.
+- Live message updates use a short Server-Sent Events stream (`/api/family/messages/live`) that re-reads member Spaces. Vercel closes the stream at the function duration limit; the browser reconnects, and `/api/family/messages/inbox` is the fallback poll. Message bodies are not stored on this server.
 - Opening or leaving a chat clears the visible feed immediately. The next chat shows its cached messages, or a loading animation for that chat only.
 - A user who is not in a group cannot load that group's feed, messages, or photo blobs.

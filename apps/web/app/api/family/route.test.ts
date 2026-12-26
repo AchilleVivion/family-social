@@ -29,6 +29,7 @@ describe("GET /api/family", () => {
       groups: [],
       conversations: [],
       invites: [],
+      contactRequests: [],
       canCreateGroup: false,
       inviteCodeRequired: true,
       blockers: [],

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
+import { removeGroupAsAdmin } from "@/lib/family/conversations";
 import { createFamilyGroup } from "@/lib/family/groups";
 import { familyErrorResponse } from "@/lib/family/http";
 import { requireGroupHostUrl } from "@/lib/family/host";
@@ -26,6 +27,23 @@ export async function POST(request: Request) {
       hostUrl: requireGroupHostUrl(),
     });
     return NextResponse.json(result);
+  } catch (error) {
+    return familyErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const session = await requireMemberSession(request);
+    const group =
+      new URL(request.url).searchParams.get("group")?.trim() ||
+      ((await request.json().catch(() => ({}))) as { group?: string }).group?.trim() ||
+      "";
+    if (!group.startsWith("did:")) {
+      return NextResponse.json({ error: "Choose a group." }, { status: 400 });
+    }
+    await removeGroupAsAdmin(session, group);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return familyErrorResponse(error);
   }

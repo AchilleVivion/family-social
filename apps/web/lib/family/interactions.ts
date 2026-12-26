@@ -22,7 +22,8 @@ import {
   MOMENTS_COMMENT_COLLECTION,
   MOMENTS_REACTION_COLLECTION,
 } from "./lexicons";
-import type { FamilyInvite, GroupMember } from "./types";
+import { ensureContactChat } from "./contacts";
+import type { ContactRequest, FamilyInvite, GroupMember } from "./types";
 
 const FAMILY_INVITE_MESSAGE = "FamilySocial group invite";
 
@@ -45,7 +46,7 @@ async function readyFamileoGroup(session: MemberSession, groupDid: string) {
   const groups = await loadMembershipGroups(session);
   const group = groups.find((item) => item.did === groupDid);
   if (group?.kind !== "famileo") {
-    throw new Error("That Famileo group is not in your membership list.");
+    throw new Error("That Moments group is not in your membership list.");
   }
   const ensured = await ensureGroupSpaces(session, group);
   if (!ensured.group?.momentsSpace) {
@@ -165,6 +166,39 @@ export async function listPendingInvites(
       message: invite.message,
       createdAt: invite.createdAt,
     }));
+}
+
+export async function listContactRequests(
+  session: MemberSession,
+): Promise<ContactRequest[]> {
+  const invites = await listActorInvites(session);
+  return invites
+    .filter((invite) => {
+      const label = invite.handle.split(".")[0] ?? "";
+      return label.startsWith("dm-");
+    })
+    .map((invite) => ({
+      groupDid: invite.did,
+      handle: invite.handle,
+      name: invite.name,
+      message: invite.message,
+      createdAt: invite.createdAt,
+    }));
+}
+
+export async function requestContactByHandle(
+  session: MemberSession,
+  handleOrDid: string,
+): Promise<{ did: string; blockers: string[] }> {
+  const inviteeDid = await resolveInviteeDid(handleOrDid);
+  if (inviteeDid === session.did) {
+    throw new Error("You cannot add yourself as a contact.");
+  }
+  const result = await ensureContactChat(session, inviteeDid);
+  if (!result.group && result.blockers.length > 0) {
+    throw new Error(result.blockers[0]);
+  }
+  return { did: inviteeDid, blockers: result.blockers };
 }
 
 export async function acceptGroupInvite(

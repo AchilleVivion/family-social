@@ -42,7 +42,7 @@ describe("/api/family/feed", () => {
     expect(response.status).toBe(400);
   });
 
-  it("requires a Famileo group", async () => {
+  it("requires a Moments group", async () => {
     const form = new FormData();
     form.set("caption", "Hello");
     const response = await POST(

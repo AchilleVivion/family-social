@@ -154,3 +154,31 @@ export function appendIncomingMessage(
   if (thread.messages.some((item) => item.id === message.id)) return thread;
   return { ...thread, messages: [...thread.messages, message] };
 }
+
+export function sortConversationsByLastMessage<
+  T extends { id: string; name: string; lastMessageAt?: string },
+>(conversations: T[], lastByChat: Record<string, string> = {}): T[] {
+  return [...conversations].sort((left, right) => {
+    const leftAt = lastByChat[left.id] || left.lastMessageAt || "";
+    const rightAt = lastByChat[right.id] || right.lastMessageAt || "";
+    if (leftAt === rightAt) return left.name.localeCompare(right.name);
+    if (!leftAt) return 1;
+    if (!rightAt) return -1;
+    return rightAt.localeCompare(leftAt);
+  });
+}
+
+export function applyNoticeSnapshot(opts: {
+  ids: string[];
+  seen: Record<string, true>;
+  primed: boolean;
+}): { seen: Record<string, true>; primed: boolean; incoming: string[] } {
+  const seen = { ...opts.seen };
+  const incoming: string[] = [];
+  for (const id of opts.ids) {
+    if (seen[id]) continue;
+    seen[id] = true;
+    if (opts.primed) incoming.push(id);
+  }
+  return { seen, primed: true, incoming };
+}

@@ -16,9 +16,13 @@ export const CONTACT_CHAT_MARKER = "FamilySocial contact chat";
 export const INBOX_SPACE_TYPE = "org.atgrp.inbox";
 export const INBOX_SPACE_KEY = "self";
 export const INVITE_COLLECTION = "org.atgrp.invite";
+export const META_SPACE_TYPE = "org.atgrp.meta";
+export const META_SPACE_KEY = "self";
+export const ABOUT_COLLECTION = "org.atgrp.about";
 export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
 export const MEMBERS_SPACE_KEY = "self";
 export const MEMBERSHIP_COLLECTION = "org.atgrp.membership";
+export const CONVERSATION_PREF_COLLECTION = "social.familysocial.conversation.pref";
 export const ROLE_COLLECTION = "org.atgrp.role";
 export const MEMBER_ROLE = "member";
 export const ADMIN_ROLE = "admin";
@@ -97,4 +101,8 @@ export function inboxSpaceUri(did: string): string {
 
 export function membersSpaceUri(groupDid: string): string {
   return spaceUri(groupDid, MEMBERS_SPACE_TYPE, MEMBERS_SPACE_KEY);
+}
+
+export function metaSpaceUri(groupDid: string): string {
+  return spaceUri(groupDid, META_SPACE_TYPE, META_SPACE_KEY);
 }

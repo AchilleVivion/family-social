@@ -10,6 +10,7 @@ import {
   type SubmitEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { usePreferences } from "@/components/preferences";
 import { initialsFromName } from "@/lib/family/time";
 import type {
   Conversation,
@@ -71,13 +72,14 @@ export function LoadingPhoto({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const loaded = loadedSrc === src;
   const failed = failedSrc === src;
+  const { t } = usePreferences();
 
   return (
     <span className={`photo-frame ${loaded ? "is-loaded" : ""}`}>
       {!loaded && !failed ? (
         <span className="photo-placeholder" data-testid="photo-loading" aria-hidden="true" />
       ) : null}
-      {failed ? <span className="photo-placeholder is-failed">Photo unavailable</span> : null}
+      {failed ? <span className="photo-placeholder is-failed">{t("photoUnavailable")}</span> : null}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         className={className}
@@ -92,9 +94,10 @@ export function LoadingPhoto({
 }
 
 export function FeedPlaceholder() {
+  const { t } = usePreferences();
   return (
     <div className="feed-placeholder" data-testid="feed-loading" aria-busy="true" aria-live="polite">
-      <p className="muted">Loading moments…</p>
+      <p className="muted">{t("loadingMoments")}</p>
       <div className="moment-skeleton" />
       <div className="moment-skeleton" />
     </div>
@@ -166,6 +169,7 @@ export function MembersModal({
   onClose,
   onRemoved,
   onMemberCount,
+  embedded = false,
 }: Readonly<{
   group: FamilyGroup;
   contacts: Conversation[];
@@ -173,6 +177,7 @@ export function MembersModal({
   onClose: () => void;
   onRemoved?: () => void;
   onMemberCount?: (count: number) => void;
+  embedded?: boolean;
 }>) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [canInvite, setCanInvite] = useState(Boolean(group.viewerCanInvite || group.viewerIsAdmin));
@@ -182,6 +187,7 @@ export function MembersModal({
   const [error, setError] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const { t } = usePreferences();
 
   useEffect(() => {
     let cancelled = false;
@@ -203,14 +209,14 @@ export function MembersModal({
       })
       .catch((loadError: unknown) => {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Could not load members.");
+          setError(loadError instanceof Error ? loadError.message : t("couldNotLoadMembers"));
           setLoading(false);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [group.did]);
+  }, [group.did, t]);
 
   async function invite(target: string, key: string) {
     setPendingKey(key);
@@ -225,9 +231,9 @@ export function MembersModal({
         }),
       );
       setHandle("");
-      setStatus(`Invite sent to ${target}.`);
+      setStatus(t("inviteSent", { name: target }));
     } catch (inviteError) {
-      setError(inviteError instanceof Error ? inviteError.message : "Could not send that invite.");
+      setError(inviteError instanceof Error ? inviteError.message : t("couldNotInvite"));
     } finally {
       setPendingKey(null);
     }
@@ -253,7 +259,7 @@ export function MembersModal({
       setMembers(previous);
       onMemberCount?.(previous.length);
       setError(
-        removeError instanceof Error ? removeError.message : "Could not remove that member.",
+        removeError instanceof Error ? removeError.message : t("couldNotRemoveMember"),
       );
     } finally {
       setPendingKey(null);
@@ -265,22 +271,24 @@ export function MembersModal({
     (contact) => contact.kind === "contact" && contact.did && !memberDids.has(contact.did),
   );
 
-  return (
-    <ModalDialog className="modal-card" labelledBy="members-heading" onClose={onClose}>
-      <header className="modal-head">
-        <h2 id="members-heading">{group.name} members</h2>
-        <button type="button" className="modal-close" onClick={onClose}>
-          Close
-        </button>
-      </header>
+  const body = (
+    <>
+      {embedded ? null : (
+        <header className="modal-head">
+          <h2 id="members-heading">{t("membersOf", { name: group.name })}</h2>
+          <button type="button" className="modal-close" onClick={onClose}>
+            {t("close")}
+          </button>
+        </header>
+      )}
       {error ? <p className="login-error">{error}</p> : null}
       {pendingKey && members.every((member) => member.did !== pendingKey) ? (
         <p className="muted" data-testid="member-removing">
-          Removing…
+          {t("removing")}
         </p>
       ) : null}
       {loading ? (
-        <ListPlaceholder label="Loading members…" />
+        <ListPlaceholder label={t("loadingMembers")} />
       ) : (
         <ul className="member-list" data-testid="member-list">
           {members.map((member) => (
@@ -288,7 +296,7 @@ export function MembersModal({
               {initialsAvatar(initialsFromName(member.handle), "ink")}
               <span>
                 <strong>@{member.handle.replace(/^@/, "")}</strong>
-                {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
+                {member.isAdmin ? <small>{t("administrator")}</small> : <small>{t("member")}</small>}
               </span>
               {canRemove && member.did !== viewerDid ? (
                 <button
@@ -297,7 +305,7 @@ export function MembersModal({
                   disabled={pendingKey !== null}
                   onClick={() => void removeMember(member)}
                 >
-                  {pendingKey === member.did ? "Removing…" : "Remove"}
+                  {pendingKey === member.did ? t("removing") : t("remove")}
                 </button>
               ) : null}
             </li>
@@ -306,7 +314,7 @@ export function MembersModal({
       )}
       {canInvite && !loading ? (
         <div className="invite-panel">
-          <h3>Invite a member</h3>
+          <h3>{t("inviteMember")}</h3>
           {inviteContacts.length > 0 ? (
             <ul className="invite-contacts">
               {inviteContacts.map((contact) => (
@@ -316,13 +324,13 @@ export function MembersModal({
                     disabled={pendingKey !== null}
                     onClick={() => void invite(contact.handle || contact.did || "", contact.id)}
                   >
-                    {pendingKey === contact.id ? "Inviting…" : `Invite ${contact.name}`}
+                    {pendingKey === contact.id ? t("inviting") : t("inviteNamed", { name: contact.name })}
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">No contacts left to invite from the messenger list.</p>
+            <p className="muted">{t("noContactsToInvite")}</p>
           )}
           <form
             className="invite-handle"
@@ -331,7 +339,7 @@ export function MembersModal({
               if (handle.trim()) void invite(handle.trim(), "handle");
             }}
           >
-            <label htmlFor="invite-handle">Bluesky handle</label>
+            <label htmlFor="invite-handle">{t("blueskyHandle")}</label>
             <input
               id="invite-handle"
               value={handle}
@@ -339,14 +347,21 @@ export function MembersModal({
               placeholder="name.bsky.social"
             />
             <button type="submit" disabled={pendingKey !== null || !handle.trim()}>
-              {pendingKey === "handle" ? "Inviting…" : "Invite handle"}
+              {pendingKey === "handle" ? t("inviting") : t("inviteHandle")}
             </button>
           </form>
           {status ? <p className="muted">{status}</p> : null}
         </div>
       ) : !loading ? (
-        <p className="muted">Only a group administrator can invite members.</p>
+        <p className="muted">{t("adminOnlyInvite")}</p>
       ) : null}
+    </>
+  );
+
+  if (embedded) return body;
+  return (
+    <ModalDialog className="modal-card" labelledBy="members-heading" onClose={onClose}>
+      {body}
     </ModalDialog>
   );
 }
@@ -365,6 +380,7 @@ export function ShareMomentModal({
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const { t } = usePreferences();
 
   function choosePhoto(file: File | null) {
     setPreview((current) => {
@@ -377,7 +393,7 @@ export function ShareMomentModal({
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!caption.trim() && !photo) {
-      setError("Write a caption or add a photo.");
+      setError(t("shareNeedContent"));
       return;
     }
     setPending(true);
@@ -391,7 +407,7 @@ export function ShareMomentModal({
       await onShared();
       onClose();
     } catch (shareError) {
-      setError(shareError instanceof Error ? shareError.message : "Could not share that moment.");
+      setError(shareError instanceof Error ? shareError.message : t("couldNotShare"));
     } finally {
       setPending(false);
     }
@@ -401,22 +417,22 @@ export function ShareMomentModal({
     <ModalDialog className="modal-card" labelledBy="share-heading" onClose={onClose}>
       <form className="share-form" onSubmit={(event) => void onSubmit(event)}>
         <header className="modal-head">
-          <h2 id="share-heading">Share a moment</h2>
+          <h2 id="share-heading">{t("shareMomentTitle")}</h2>
           <button type="button" className="modal-close" onClick={onClose}>
-            Close
+            {t("close")}
           </button>
         </header>
         {error ? <p className="login-error">{error}</p> : null}
-        <label htmlFor="moment-caption">Moment</label>
+        <label htmlFor="moment-caption">{t("moment")}</label>
         <textarea
           id="moment-caption"
           rows={3}
           value={caption}
           onChange={(event) => setCaption(event.target.value)}
-          placeholder={`Share a moment in ${group.name}`}
+          placeholder={t("shareInGroup", { name: group.name })}
         />
         <label className="photo-picker" htmlFor="moment-photo">
-          Add a photo
+          {t("addPhoto")}
         </label>
         <input
           id="moment-photo"
@@ -426,11 +442,11 @@ export function ShareMomentModal({
         />
         {preview ? (
           <span data-testid="photo-preview">
-            <LoadingPhoto className="share-preview" src={preview} alt="Preview" />
+            <LoadingPhoto className="share-preview" src={preview} alt={t("preview")} />
           </span>
         ) : null}
         <button type="submit" disabled={pending}>
-          {pending ? "Sharing…" : "Post"}
+          {pending ? t("sharing") : t("post")}
         </button>
       </form>
     </ModalDialog>
@@ -449,6 +465,7 @@ export function PhotoLightbox({
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const { t } = usePreferences();
 
   function zoomBy(delta: number) {
     setScale((current) => Math.min(4, Math.max(1, current + delta)));
@@ -489,18 +506,18 @@ export function PhotoLightbox({
   return (
     <ModalDialog
       className="lightbox"
-      label="Photo"
+      label={t("photo")}
       testId="photo-lightbox"
       onClose={onClose}
     >
       <button type="button" className="modal-close lightbox-close" onClick={onClose}>
-        Close
+        {t("close")}
       </button>
       <button
         type="button"
         className="lightbox-stage"
         data-testid="photo-lightbox-stage"
-        aria-label="Zoom and pan photo"
+        aria-label={t("zoomPanPhoto")}
         onClick={(event) => event.stopPropagation()}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
@@ -536,6 +553,7 @@ export function MomentModal({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
+  const { t } = usePreferences();
 
   useEffect(() => {
     if (!focusComment) return;
@@ -554,7 +572,7 @@ export function MomentModal({
       await onComment(value);
     } catch (commentError) {
       setText(value);
-      setError(commentError instanceof Error ? commentError.message : "Could not post that comment.");
+      setError(commentError instanceof Error ? commentError.message : t("couldNotComment"));
     } finally {
       setPending(false);
     }
@@ -570,7 +588,7 @@ export function MomentModal({
       <header className="modal-head">
         <h2 id="moment-heading">{moment.author}</h2>
         <button type="button" className="modal-close" onClick={onClose}>
-          Close
+          {t("close")}
         </button>
       </header>
       <p className="muted">{moment.when}</p>
@@ -585,8 +603,8 @@ export function MomentModal({
       ) : null}
       <p>{moment.caption}</p>
       {error ? <p className="login-error">{error}</p> : null}
-      <section className="comment-list" aria-label="Comments" data-testid="comment-list">
-        {moment.comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
+      <section className="comment-list" aria-label={t("comments")} data-testid="comment-list">
+        {moment.comments.length === 0 ? <p className="muted">{t("noComments")}</p> : null}
         {moment.comments.map((comment) => (
           <article key={comment.id} className={`comment-item ${comment.id.startsWith("pending-") ? "is-pending" : ""}`}>
             <strong>{comment.author}</strong>
@@ -597,7 +615,7 @@ export function MomentModal({
       </section>
       <form className="comment-composer" onSubmit={(event) => void submitComment(event)}>
         <label className="sr-only" htmlFor="moment-comment">
-          Comment
+          {t("comment")}
         </label>
         <textarea
           id="moment-comment"
@@ -605,11 +623,11 @@ export function MomentModal({
           rows={2}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Write a comment"
+          placeholder={t("writeComment")}
           disabled={pending}
         />
         <button type="submit" disabled={pending}>
-          {pending ? "Posting…" : "Comment"}
+          {pending ? t("posting") : t("comment")}
         </button>
       </form>
     </ModalDialog>
@@ -630,6 +648,7 @@ export function MomentCard({
   onReact: (emoji: string | null) => void;
 }>) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const { t } = usePreferences();
 
   return (
     <article className="moment-card" data-testid="moment-card">
@@ -661,7 +680,11 @@ export function MomentCard({
             type="button"
             className={`reaction-toggle ${moment.viewerReaction ? "" : "is-empty"}`}
             aria-expanded={pickerOpen}
-            aria-label={moment.viewerReaction ? `Your reaction ${moment.viewerReaction}` : "Add reaction"}
+            aria-label={
+              moment.viewerReaction
+                ? t("yourReaction", { emoji: moment.viewerReaction })
+                : t("addReaction")
+            }
             onClick={() => setPickerOpen((open) => !open)}
           >
             {moment.viewerReaction ?? <AddReactionIcon />}
@@ -678,7 +701,7 @@ export function MomentCard({
           ))}
           {pickerOpen ? (
             <fieldset className="emoji-picker">
-              <legend className="sr-only">Choose a reaction</legend>
+              <legend className="sr-only">{t("chooseReaction")}</legend>
               {REACTION_CHOICES.map((emoji) => (
                 <button
                   key={emoji}
@@ -699,10 +722,213 @@ export function MomentCard({
           className="comment-toggle"
           onClick={() => onOpen(true)}
         >
-          Comment{moment.comments.length ? ` · ${moment.comments.length}` : ""}
+          {t("comment")}
+          {moment.comments.length ? ` · ${moment.comments.length}` : ""}
         </button>
       </div>
     </article>
+  );
+}
+
+const CONVERSATION_ICONS = ["🏠", "👨‍👩‍👧", "💬", "🌟", "📷", "🎉", "❤️", "🍀"];
+
+export function ConversationSettingsModal({
+  conversation,
+  group,
+  contacts,
+  viewerDid,
+  onClose,
+  onSaved,
+  onRemovedGroup,
+  onMembersChanged,
+}: Readonly<{
+  conversation: Conversation;
+  group: FamilyGroup | null;
+  contacts: Conversation[];
+  viewerDid: string;
+  onClose: () => void;
+  onSaved: (next: { name: string; icon?: string }) => Promise<void> | void;
+  onRemovedGroup?: () => Promise<void> | void;
+  onMembersChanged?: () => void;
+}>) {
+  const { t } = usePreferences();
+  const [name, setName] = useState(conversation.name);
+  const [icon, setIcon] = useState(conversation.icon ?? "");
+  const [avatar, setAvatar] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const isGroup = conversation.kind !== "contact";
+  const canRemoveGroup = Boolean(isGroup && group?.viewerIsAdmin);
+
+  async function save(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    const previous = { name: conversation.name, icon: conversation.icon };
+    void onSaved({ name: name.trim(), icon: icon || undefined });
+    try {
+      const data = new FormData();
+      data.set("chat", conversation.id);
+      data.set("name", name.trim());
+      data.set("icon", icon);
+      if (avatar) data.set("avatar", avatar);
+      await readJson(await fetch("/api/family/conversation", { method: "POST", body: data }));
+      await onSaved({ name: name.trim(), icon: icon || undefined });
+      onClose();
+    } catch (saveError) {
+      void onSaved(previous);
+      setError(saveError instanceof Error ? saveError.message : t("couldNotSaveConversation"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function removeGroup() {
+    if (!group || !window.confirm(t("confirmRemoveGroup"))) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await readJson(
+        await fetch(`/api/family/groups?group=${encodeURIComponent(group.did)}`, {
+          method: "DELETE",
+        }),
+      );
+      await onRemovedGroup?.();
+      onClose();
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : t("couldNotRemoveGroup"));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <ModalDialog
+      className="modal-card"
+      labelledBy="conversation-settings-heading"
+      testId="conversation-settings-modal"
+      onClose={onClose}
+    >
+      <form className="share-form" onSubmit={(event) => void save(event)}>
+        <header className="modal-head">
+          <h2 id="conversation-settings-heading">{t("conversationSettings")}</h2>
+          <button type="button" className="modal-close" onClick={onClose}>
+            {t("close")}
+          </button>
+        </header>
+        {error ? <p className="login-error">{error}</p> : null}
+        <label htmlFor="conversation-name">{t("conversationName")}</label>
+        <input
+          id="conversation-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          required
+        />
+        <fieldset className="icon-picker">
+          <legend>{t("conversationIcon")}</legend>
+          {CONVERSATION_ICONS.map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              className={icon === choice ? "is-selected" : ""}
+              aria-pressed={icon === choice}
+              onClick={() => setIcon(choice)}
+            >
+              {choice}
+            </button>
+          ))}
+        </fieldset>
+        {isGroup && group?.viewerIsAdmin ? (
+          <>
+            <label className="photo-picker" htmlFor="conversation-avatar">
+              {t("addPhotoIcon")}
+            </label>
+            <input
+              id="conversation-avatar"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => setAvatar(event.target.files?.[0] ?? null)}
+            />
+          </>
+        ) : null}
+        <button type="submit" disabled={pending || !name.trim()}>
+          {pending ? t("saving") : t("saveConversation")}
+        </button>
+      </form>
+      {isGroup && group ? (
+        <MembersPanel
+          group={group}
+          contacts={contacts}
+          viewerDid={viewerDid}
+          onRemoved={onMembersChanged}
+        />
+      ) : null}
+      {canRemoveGroup ? (
+        <div className="danger-panel">
+          <p className="muted">{t("removeGroupHelp")}</p>
+          <button
+            type="button"
+            className="danger-button"
+            disabled={removing}
+            onClick={() => void removeGroup()}
+          >
+            {removing ? t("removing") : t("removeGroup")}
+          </button>
+        </div>
+      ) : null}
+    </ModalDialog>
+  );
+}
+
+function MembersPanel({
+  group,
+  contacts,
+  viewerDid,
+  onRemoved,
+}: Readonly<{
+  group: FamilyGroup;
+  contacts: Conversation[];
+  viewerDid: string;
+  onRemoved?: () => void;
+}>) {
+  const { t } = usePreferences();
+  return (
+    <section className="conversation-members" data-testid="conversation-members">
+      <h3>{t("members")}</h3>
+      <MembersModalBody
+        group={group}
+        contacts={contacts}
+        viewerDid={viewerDid}
+        onRemoved={onRemoved}
+      />
+    </section>
+  );
+}
+
+function MembersModalBody({
+  group,
+  contacts,
+  viewerDid,
+  onRemoved,
+  onMemberCount,
+}: Readonly<{
+  group: FamilyGroup;
+  contacts: Conversation[];
+  viewerDid: string;
+  onRemoved?: () => void;
+  onMemberCount?: (count: number) => void;
+}>) {
+  return (
+    <MembersModal
+      group={group}
+      contacts={contacts}
+      viewerDid={viewerDid}
+      onClose={() => undefined}
+      onRemoved={onRemoved}
+      onMemberCount={onMemberCount}
+      embedded
+    />
   );
 }
 

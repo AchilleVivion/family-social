@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   appendIncomingMessage,
   applyInboxSnapshot,
+  applyNoticeSnapshot,
+  sortConversationsByLastMessage,
   clearUnread,
   emptyThread,
   isStaleThreadResponse,
@@ -204,5 +206,29 @@ describe("optimistic send", () => {
     const incoming = { ...cousins, chatId: "group:family", id: "fam-2" };
     expect(appendIncomingMessage(thread, incoming).messages).toHaveLength(2);
     expect(appendIncomingMessage(thread, family).messages).toHaveLength(1);
+  });
+
+  it("sorts conversations by the latest message, newest first", () => {
+    expect(
+      sortConversationsByLastMessage(
+        [
+          { id: "a", name: "A", lastMessageAt: "2026-12-26T08:00:00.000Z" },
+          { id: "b", name: "B", lastMessageAt: "2026-12-26T11:00:00.000Z" },
+          { id: "c", name: "C" },
+        ],
+        { a: "2026-12-26T12:00:00.000Z" },
+      ).map((item) => item.id),
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("reports new notices after the first snapshot", () => {
+    const first = applyNoticeSnapshot({ ids: ["invite:1"], seen: {}, primed: false });
+    expect(first.incoming).toEqual([]);
+    const next = applyNoticeSnapshot({
+      ids: ["invite:1", "contact:2"],
+      seen: first.seen,
+      primed: first.primed,
+    });
+    expect(next.incoming).toEqual(["contact:2"]);
   });
 });

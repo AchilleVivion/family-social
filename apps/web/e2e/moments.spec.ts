@@ -137,8 +137,37 @@ async function mockSignedIn(
             createdAt: "2026-12-26T10:00:00.000Z",
           },
         ],
+        contactRequests: [],
         canCreateGroup: false,
         inviteCodeRequired: true,
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/notifications", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        invites: [
+          {
+            groupDid: "did:plc:invitegroup",
+            handle: "cousins.family-social-group-host.fly.dev",
+            name: "Cousins",
+            message: "FamilySocial group invite",
+            createdAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
+        contactRequests: [],
+        notices: [
+          {
+            id: "invite:did:plc:invitegroup",
+            kind: "invite",
+            title: "Cousins",
+            preview: "FamilySocial group invite",
+            createdAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
         blockers: [],
       }),
     });
@@ -274,6 +303,23 @@ async function mockSignedIn(
     });
   });
   await page.route("**/api/family/messages**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/live")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: 'event: ready\ndata: {"ok":true}\n\n',
+      });
+      return;
+    }
+    if (url.pathname.endsWith("/inbox")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ items: [], blockers: [] }),
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",

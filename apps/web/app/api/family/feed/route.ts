@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const caption = String(form.get("caption") ?? "").trim();
     const photo = form.get("photo");
     if (!group) {
-      return NextResponse.json({ error: "Choose a Famileo group." }, { status: 400 });
+      return NextResponse.json({ error: "Choose a Moments group." }, { status: 400 });
     }
     if (!caption && !(photo instanceof File && photo.size > 0)) {
       return NextResponse.json({ error: "Write a caption or add a photo." }, { status: 400 });

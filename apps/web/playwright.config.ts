@@ -8,6 +8,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     ...devices["Desktop Chrome"],
+    locale: "en-US",
     baseURL: "http://127.0.0.1:3000",
     trace: "on-first-retry",
   },
