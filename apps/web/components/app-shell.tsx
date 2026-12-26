@@ -13,6 +13,19 @@ import {
 import { LoginScreen } from "@/components/login-screen";
 import { initialsFromHandle } from "@/lib/atproto/handle";
 import { HOME_VIEW_ID } from "@/lib/family/lexicons";
+import {
+  appendIncomingMessage,
+  applyInboxSnapshot,
+  clearUnread,
+  isStaleThreadResponse,
+  markMessageStatus,
+  mergeServerThread,
+  optimisticMessage,
+  rememberThread,
+  visibleThread,
+  type ThreadCache,
+  type UnreadCounts,
+} from "@/lib/family/messenger-state";
 import { initialsFromName } from "@/lib/family/time";
 import type {
   ChatMessage,
@@ -21,6 +34,8 @@ import type {
   FamilyGroup,
   FeedResponse,
   GroupKind,
+  InboxItem,
+  InboxResponse,
   MenuId,
   Moment,
   ThreadResponse,
@@ -91,13 +106,27 @@ export function AppShell() {
   const [phonePane, setPhonePane] = useState<PhonePane>("moments");
   const [feed, setFeed] = useState<Moment[]>([]);
   const [feedBlockers, setFeedBlockers] = useState<string[]>([]);
-  const [thread, setThread] = useState<ChatMessage[]>([]);
-  const [threadBlockers, setThreadBlockers] = useState<string[]>([]);
+  const [threadCache, setThreadCache] = useState<ThreadCache>({});
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [unread, setUnread] = useState<UnreadCounts>({});
+  const [toast, setToast] = useState<InboxItem | null>(null);
   const [draft, setDraft] = useState("");
   const [caption, setCaption] = useState("");
   const messageListRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const leftScrollRef = useRef<HTMLDivElement>(null);
+  const chatIdRef = useRef<string | null>(null);
+  const chatOpenRef = useRef(false);
+  const threadRequestRef = useRef(0);
+  const inboxPrimedRef = useRef(false);
+  const seenRef = useRef<Record<string, string>>({});
+  const unreadRef = useRef<UnreadCounts>({});
+  const threadCacheRef = useRef<ThreadCache>({});
+  const toastTimerRef = useRef<number | null>(null);
+
+  const visible = visibleThread(threadCache, chatId, chatOpen);
+  const thread = visible.messages;
+  const threadBlockers = visible.blockers;
 
   const famileoGroups = useMemo(
     () => (bootstrap?.groups ?? []).filter((group) => group.kind === "famileo"),
@@ -125,12 +154,79 @@ export function AppShell() {
     setFeedBlockers(data.blockers);
   }
 
+  function writeCache(next: ThreadCache) {
+    threadCacheRef.current = next;
+    setThreadCache(next);
+  }
+
+  function showToast(item: InboxItem) {
+    setToast(item);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
+  }
+
+  function applyInbox(items: InboxItem[]) {
+    const result = applyInboxSnapshot({
+      items,
+      seen: seenRef.current,
+      unread: unreadRef.current,
+      primed: inboxPrimedRef.current,
+      openChatId: chatIdRef.current,
+      chatOpen: chatOpenRef.current,
+    });
+    seenRef.current = result.seen;
+    unreadRef.current = result.unread;
+    inboxPrimedRef.current = result.primed;
+    setUnread(result.unread);
+    const latest = result.incoming.at(-1);
+    if (latest) showToast(latest);
+    if (
+      chatOpenRef.current &&
+      chatIdRef.current &&
+      items.some((item) => item.chatId === chatIdRef.current)
+    ) {
+      const open = items.find((item) => item.chatId === chatIdRef.current);
+      const cached = threadCacheRef.current[chatIdRef.current];
+      if (open && cached && !cached.messages.some((message) => message.id === open.messageId)) {
+        void refreshThread(chatIdRef.current);
+      }
+    }
+  }
+
   async function refreshThread(nextChat: string) {
-    const data = await readJson<ThreadResponse>(
-      await fetch(`/api/family/messages?chat=${encodeURIComponent(nextChat)}`),
-    );
-    setThread(data.messages);
-    setThreadBlockers(data.blockers);
+    const requestId = ++threadRequestRef.current;
+    setThreadLoading(!threadCacheRef.current[nextChat]);
+    try {
+      const data = await readJson<ThreadResponse>(
+        await fetch(`/api/family/messages?chat=${encodeURIComponent(nextChat)}`),
+      );
+      if (
+        requestId !== threadRequestRef.current ||
+        isStaleThreadResponse(nextChat, chatIdRef.current, chatOpenRef.current)
+      ) {
+        writeCache(
+          rememberThread(threadCacheRef.current, nextChat, {
+            messages: mergeServerThread(
+              data.messages,
+              threadCacheRef.current[nextChat]?.messages ?? [],
+            ),
+            blockers: data.blockers,
+          }),
+        );
+        return;
+      }
+      writeCache(
+        rememberThread(threadCacheRef.current, nextChat, {
+          messages: mergeServerThread(
+            data.messages,
+            threadCacheRef.current[nextChat]?.messages ?? [],
+          ),
+          blockers: data.blockers,
+        }),
+      );
+    } finally {
+      if (requestId === threadRequestRef.current) setThreadLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -189,6 +285,58 @@ export function AppShell() {
     node.scrollTop = node.scrollHeight;
   }, [chatId, thread.length, phonePane, chatOpen]);
 
+  useEffect(() => {
+    if (sessionStatus !== "in") return;
+    let cancelled = false;
+    let source: EventSource | null = null;
+    let pollTimer: number | null = null;
+
+    async function pollInbox() {
+      try {
+        const data = await readJson<InboxResponse>(
+          await fetch("/api/family/messages/inbox"),
+        );
+        if (!cancelled) applyInbox(data.items);
+      } catch {
+        // Live updates retry on the next poll or EventSource reconnect.
+      }
+    }
+
+    function startPoll() {
+      if (pollTimer != null) return;
+      void pollInbox();
+      pollTimer = window.setInterval(() => void pollInbox(), 2500);
+    }
+
+    try {
+      source = new EventSource("/api/family/messages/live");
+      source.addEventListener("hello", (event) => {
+        const data = JSON.parse((event as MessageEvent).data) as InboxResponse;
+        if (!cancelled) applyInbox(data.items);
+      });
+      source.addEventListener("message", (event) => {
+        const item = JSON.parse((event as MessageEvent).data) as InboxItem;
+        if (!cancelled) applyInbox([item]);
+      });
+      source.onerror = () => {
+        source?.close();
+        source = null;
+        if (!cancelled) startPoll();
+      };
+    } catch {
+      startPoll();
+    }
+
+    return () => {
+      cancelled = true;
+      source?.close();
+      if (pollTimer != null) window.clearInterval(pollTimer);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+    // applyInbox reads refs so the live subscription can stay mounted for the session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionStatus]);
+
   function selectGroup(next: string) {
     setGroupId(next);
     setMenuId("moments");
@@ -203,16 +351,30 @@ export function AppShell() {
   }
 
   function selectChat(next: string) {
+    chatIdRef.current = next;
+    chatOpenRef.current = true;
     setChatId(next);
     setChatOpen(true);
     setPhonePane("messages");
     setDraft("");
+    unreadRef.current = clearUnread(unreadRef.current, next);
+    setUnread(unreadRef.current);
     void refreshThread(next).catch((error: unknown) => {
-      setThread([]);
-      setThreadBlockers([
-        error instanceof Error ? error.message : "Could not load this chat.",
-      ]);
+      if (isStaleThreadResponse(next, chatIdRef.current, chatOpenRef.current)) return;
+      writeCache(
+        rememberThread(threadCacheRef.current, next, {
+          messages: threadCacheRef.current[next]?.messages ?? [],
+          blockers: [
+            error instanceof Error ? error.message : "Could not load this chat.",
+          ],
+        }),
+      );
     });
+  }
+
+  function closeChat() {
+    chatOpenRef.current = false;
+    setChatOpen(false);
   }
 
   function openMenu(next: MenuId) {
@@ -225,26 +387,73 @@ export function AppShell() {
     }
   }
 
-  async function sendMessage(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!chatId) return;
-    const text = draft.trim();
-    if (!text) return;
+  async function deliverMessage(targetChat: string, localId: string, text: string) {
+    const current = threadCacheRef.current[targetChat] ?? { messages: [], blockers: [] };
+    writeCache(
+      rememberThread(threadCacheRef.current, targetChat, {
+        ...current,
+        messages: markMessageStatus(current.messages, localId, "sending"),
+      }),
+    );
     try {
-      await readJson(
+      const written = await readJson<{ uri?: string }>(
         await fetch("/api/family/messages", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ chat: chatId, text }),
+          body: JSON.stringify({ chat: targetChat, text }),
         }),
       );
-      setDraft("");
-      await refreshThread(chatId);
-    } catch (error) {
-      setThreadBlockers([
-        error instanceof Error ? error.message : "Could not send that message.",
-      ]);
+      const after = threadCacheRef.current[targetChat] ?? current;
+      writeCache(
+        rememberThread(threadCacheRef.current, targetChat, {
+          ...after,
+          messages: markMessageStatus(
+            after.messages,
+            localId,
+            "sent",
+            written.uri,
+          ),
+        }),
+      );
+      await refreshThread(targetChat);
+    } catch {
+      const after = threadCacheRef.current[targetChat] ?? current;
+      writeCache(
+        rememberThread(threadCacheRef.current, targetChat, {
+          ...after,
+          messages: markMessageStatus(after.messages, localId, "failed"),
+        }),
+      );
     }
+  }
+
+  async function sendMessage(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!chatId || !profile) return;
+    const text = draft.trim();
+    if (!text) return;
+    const localId = `local-${Date.now()}`;
+    const pending = optimisticMessage({
+      localId,
+      chatId,
+      author: profile.handle,
+      authorDid: profile.did,
+      text,
+    });
+    const current = threadCacheRef.current[chatId] ?? { messages: [], blockers: [] };
+    writeCache(
+      rememberThread(threadCacheRef.current, chatId, {
+        ...current,
+        messages: appendIncomingMessage(current, pending).messages,
+      }),
+    );
+    setDraft("");
+    await deliverMessage(chatId, localId, text);
+  }
+
+  function retryMessage(message: ChatMessage) {
+    if (!chatId) return;
+    void deliverMessage(chatId, message.id, message.text);
   }
 
   async function shareMoment(event: FormEvent<HTMLFormElement>) {
@@ -296,6 +505,15 @@ export function AppShell() {
         </h1>
       </header>
 
+      {toast ? (
+        <div className="message-toast" role="status" data-testid="message-toast">
+          <strong>{toast.conversationName}</strong>
+          <p>
+            {toast.author}: {toast.preview}
+          </p>
+        </div>
+      ) : null}
+
       <div className="app-panes">
         <LeftPane
           phonePane={phonePane}
@@ -342,12 +560,15 @@ export function AppShell() {
           conversations={bootstrap?.conversations ?? []}
           thread={thread}
           blockers={threadBlockers}
+          loading={threadLoading && thread.length === 0}
+          unread={unread}
           draft={draft}
           messageListRef={messageListRef}
           onSelectChat={selectChat}
-          onCloseChat={() => setChatOpen(false)}
+          onCloseChat={closeChat}
           onDraftChange={setDraft}
           onSend={sendMessage}
+          onRetry={retryMessage}
         />
       </div>
 
@@ -360,7 +581,7 @@ export function AppShell() {
         }}
         onMessages={() => {
           setPhonePane("messages");
-          setChatOpen(false);
+          closeChat();
         }}
       />
     </div>
@@ -704,12 +925,15 @@ function MessengerPane({
   conversations,
   thread,
   blockers,
+  loading,
+  unread,
   draft,
   messageListRef,
   onSelectChat,
   onCloseChat,
   onDraftChange,
   onSend,
+  onRetry,
 }: Readonly<{
   phonePane: PhonePane;
   chatOpen: boolean;
@@ -718,12 +942,15 @@ function MessengerPane({
   conversations: Conversation[];
   thread: ChatMessage[];
   blockers: string[];
+  loading: boolean;
+  unread: UnreadCounts;
   draft: string;
   messageListRef: RefObject<HTMLDivElement | null>;
   onSelectChat: (next: string) => void;
   onCloseChat: () => void;
   onDraftChange: (value: string) => void;
   onSend: (event: SubmitEvent<HTMLFormElement>) => void;
+  onRetry: (message: ChatMessage) => void;
 }>) {
   return (
     <aside
@@ -755,10 +982,15 @@ function MessengerPane({
                 onClick={() => onSelectChat(item.id)}
               >
                 {initialsAvatar(initialsFromName(item.name), "purple")}
-                <span>
+                <span className="chat-item-copy">
                   <span className="group-name">{item.name}</span>
                   <span className="muted">{conversationKindLabel(item.kind)}</span>
                 </span>
+                {unread[item.id] ? (
+                  <span className="unread-count" data-testid={`unread-${item.id}`}>
+                    {unread[item.id]}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -794,6 +1026,10 @@ function MessengerPane({
                 {blocker}
               </p>
             ))}
+            {loading ? <p className="muted">Loading messages…</p> : null}
+            {!loading && thread.length === 0 && blockers.length === 0 ? (
+              <p className="muted">No messages yet in this chat.</p>
+            ) : null}
             {thread.map((message) => (
               <div
                 key={message.id}
@@ -807,6 +1043,27 @@ function MessengerPane({
                   </small>
                 )}
                 <p>{message.text}</p>
+                {message.mine && message.status ? (
+                  <small
+                    className={`send-status ${message.status === "failed" ? "is-failed" : ""}`}
+                    data-testid="send-status"
+                  >
+                    {message.status === "sending"
+                      ? "Sending"
+                      : message.status === "sent"
+                        ? "Sent"
+                        : "Failed"}
+                    {message.status === "failed" ? (
+                      <button
+                        type="button"
+                        className="retry-send"
+                        onClick={() => onRetry(message)}
+                      >
+                        Retry
+                      </button>
+                    ) : null}
+                  </small>
+                ) : null}
               </div>
             ))}
           </div>

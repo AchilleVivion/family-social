@@ -157,6 +157,7 @@ async function loadReadyGroupThread(
       text,
       when: formatWhen(createdAt),
       mine: record.repo === session.did,
+      createdAt,
     });
   }
   return { messages, blockers: [...extraBlockers, ...ensured.blockers] };
@@ -193,7 +194,7 @@ async function sendGroupMessage(
   group: FamilyGroup,
   text: string,
   extraBlockers: string[] = [],
-): Promise<void> {
+): Promise<{ uri: string; cid: string }> {
   const ensured = await ensureGroupSpaces(session, group);
   const ready = ensured.group;
   if (!ready.messengerSpace) {
@@ -203,7 +204,7 @@ async function sendGroupMessage(
         "This group has no messenger Space.",
     );
   }
-  await createMemberSpaceRecord(
+  return createMemberSpaceRecord(
     session,
     ready.messengerSpace,
     MESSENGER_MESSAGE_COLLECTION,
@@ -215,7 +216,7 @@ export async function sendChatMessage(
   session: MemberSession,
   chatId: string,
   text: string,
-): Promise<void> {
+): Promise<{ uri: string; cid: string }> {
   const parsed = parseChatId(chatId);
   if (!parsed) throw new Error("Unknown chat.");
   if (parsed.kind === "group") {
@@ -223,8 +224,7 @@ export async function sendChatMessage(
     const groups = await loadMembershipGroups(session);
     const group = groups.find((item) => item.did === parsed.did);
     if (!group) throw new Error("You are not a member of that group.");
-    await sendGroupMessage(session, group, text);
-    return;
+    return sendGroupMessage(session, group, text);
   }
 
   const contact = await ensureContactChat(session, parsed.did);
@@ -233,7 +233,7 @@ export async function sendChatMessage(
       contact.blockers[0] || "Could not open a messenger Space for this contact.",
     );
   }
-  await sendGroupMessage(session, contact.group, text, contact.blockers);
+  return sendGroupMessage(session, contact.group, text, contact.blockers);
 }
 
 export async function listFamilyMembersAsContacts(
