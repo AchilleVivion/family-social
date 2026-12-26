@@ -21,6 +21,8 @@ describe("OAuth scopes", () => {
   it("requests Space grants and rejects sessions that lack them", () => {
     expect(ATPROTO_SCOPE).toContain("transition:generic");
     expect(ATPROTO_SCOPE).toContain("space:social.grain.group.pool?authority=*");
+    expect(ATPROTO_SCOPE).toContain("social.grain.comment");
+    expect(ATPROTO_SCOPE).toContain("social.familysocial.moment.reaction");
     expect(ATPROTO_SCOPE).toContain("space:social.kinspaces.community?authority=*");
     expect(ATPROTO_SCOPE).toContain("space:org.atgrp.inbox?authority=self");
     expect(ATPROTO_SCOPE).toContain("manage=create");

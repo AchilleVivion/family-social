@@ -8,6 +8,7 @@ import {
   groupSpaceQuery,
 } from "./host";
 import {
+  ADMIN_ROLE,
   INBOX_SPACE_KEY,
   INBOX_SPACE_TYPE,
   INVITE_COLLECTION,
@@ -41,12 +42,20 @@ type SpaceView = {
   spaceType: string;
 };
 
+type ViewerState = {
+  member?: boolean;
+  roles?: { role?: string }[];
+  actions?: string[];
+};
+
 type GroupDetailed = {
   group: GroupViewBasic & {
     description?: string;
     memberCount?: number;
+    viewer?: ViewerState;
   };
   spaces?: SpaceView[];
+  viewer?: ViewerState;
 };
 
 export type ActorView = {
@@ -126,6 +135,9 @@ export async function loadFamilyGroup(
     MESSENGER_SPACE_TYPE,
     MESSENGER_SPACE_KEY,
   );
+  const viewer = details.viewer ?? details.group.viewer;
+  const roles = (viewer?.roles ?? []).map((item) => item.role).filter(Boolean);
+  const actions = viewer?.actions ?? [];
   return {
     did: basic.did,
     handle: details.group.handle || basic.handle,
@@ -135,6 +147,11 @@ export async function loadFamilyGroup(
     kind: classifyGroup({ description, momentsSpace, messengerSpace }),
     momentsSpace,
     messengerSpace,
+    viewerIsAdmin: roles.includes(ADMIN_ROLE) || actions.includes("group.configure"),
+    viewerCanInvite:
+      roles.includes(ADMIN_ROLE) ||
+      actions.includes("invite") ||
+      actions.includes("group.configure"),
   };
 }
 
@@ -399,12 +416,15 @@ export async function ensureGroupSpaces(
 export async function listMembers(
   session: MemberSession,
   groupDid: string,
-): Promise<{ did: string; handle?: string }[]> {
-  const members: { did: string; handle?: string }[] = [];
+): Promise<{ did: string; handle?: string; roles: string[] }[]> {
+  const members: { did: string; handle?: string; roles: string[] }[] = [];
   let cursor: string | undefined;
   do {
     const page = await hostQuery<{
-      members: { actor: { did: string; handle?: string } }[];
+      members: {
+        actor: { did: string; handle?: string };
+        roles?: { role?: string }[];
+      }[];
       cursor?: string;
     }>(session, "org.atgrp.internal.listMembers", {
       group: groupDid,
@@ -412,7 +432,13 @@ export async function listMembers(
       cursor,
     });
     for (const member of page.members ?? []) {
-      members.push({ did: member.actor.did, handle: member.actor.handle });
+      members.push({
+        did: member.actor.did,
+        handle: member.actor.handle,
+        roles: (member.roles ?? [])
+          .map((item) => item.role)
+          .filter((role): role is string => Boolean(role)),
+      });
     }
     cursor = page.cursor;
   } while (cursor);
@@ -465,6 +491,44 @@ export async function createMemberSpaceRecord(
   });
 }
 
+export async function putMemberSpaceRecord(
+  session: MemberSession,
+  space: string,
+  collection: string,
+  rkey: string,
+  record: Record<string, unknown>,
+): Promise<{ uri: string; cid: string }> {
+  return pdsJson(session, "/xrpc/com.atproto.space.putRecord", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      space,
+      repo: session.did,
+      collection,
+      rkey,
+      record: { $type: collection, ...record },
+    }),
+  });
+}
+
+export async function deleteMemberSpaceRecord(
+  session: MemberSession,
+  space: string,
+  collection: string,
+  rkey: string,
+): Promise<void> {
+  await pdsJson(session, "/xrpc/com.atproto.space.deleteRecord", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      space,
+      repo: session.did,
+      collection,
+      rkey,
+    }),
+  });
+}
+
 function alreadyExists(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return /SpaceAlreadyExists|already exists/i.test(error.message);
@@ -494,6 +558,7 @@ export async function inviteToGroup(
   session: MemberSession,
   groupDid: string,
   inviteeDid: string,
+  message = "FamilySocial contact chat",
 ): Promise<void> {
   const inbox = inboxSpaceUri(inviteeDid);
   const createdAt = new Date();
@@ -506,7 +571,7 @@ export async function inviteToGroup(
       $type: INVITE_COLLECTION,
       createdAt: createdAt.toISOString(),
       expiresAt: expiresAt.toISOString(),
-      message: "FamilySocial contact chat",
+      message,
     },
   });
 }
@@ -520,15 +585,33 @@ export async function requestJoinGroup(
   });
 }
 
-export async function listActorInvites(
-  session: MemberSession,
-): Promise<{ did: string; handle: string }[]> {
+export type ActorInvite = {
+  did: string;
+  handle: string;
+  name: string;
+  message: string;
+  createdAt: string;
+};
+
+export async function listActorInvites(session: MemberSession): Promise<ActorInvite[]> {
   const page = await hostQuery<{
-    invites?: { group?: { did?: string; handle?: string } }[];
+    invites?: {
+      group?: { did?: string; handle?: string; displayName?: string };
+      message?: string;
+      createdAt?: string;
+    }[];
   }>(session, "org.atgrp.internal.getActorInvites");
   return (page.invites ?? [])
-    .map((invite) => invite.group)
-    .filter((group): group is { did: string; handle: string } =>
-      Boolean(group?.did && group.handle),
-    );
+    .map((invite) => {
+      const group = invite.group;
+      if (!group?.did || !group.handle) return null;
+      return {
+        did: group.did,
+        handle: group.handle,
+        name: group.displayName || group.handle,
+        message: invite.message ?? "",
+        createdAt: invite.createdAt ?? "",
+      };
+    })
+    .filter((invite): invite is ActorInvite => Boolean(invite));
 }

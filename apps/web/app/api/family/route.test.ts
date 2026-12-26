@@ -28,6 +28,7 @@ describe("GET /api/family", () => {
     vi.mocked(loadBootstrap).mockResolvedValue({
       groups: [],
       conversations: [],
+      invites: [],
       canCreateGroup: false,
       inviteCodeRequired: true,
       blockers: [],

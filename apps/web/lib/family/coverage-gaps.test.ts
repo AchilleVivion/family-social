@@ -150,6 +150,19 @@ describe("coverage gaps for family data", () => {
     expect(data.blockers.join(" ")).toMatch(/Contacts from follows/);
   });
 
+  it("records invite listing failures during bootstrap", async () => {
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorInvites") throw new Error("invites down");
+      if (method === "org.atgrp.internal.getActorGroups") return { groups: [] };
+      if (method === "org.atgrp.internal.getActor") {
+        return { did: "did:plc:me", handle: "me.bsky.social", canCreateGroup: false };
+      }
+      return {};
+    });
+    const data = await loadBootstrap(session());
+    expect(data.blockers.join(" ")).toMatch(/invites down/);
+  });
+
   it("covers contact list fallbacks", async () => {
     vi.mocked(pdsJson).mockResolvedValueOnce({
       follows: [{ did: "did:plc:them", handle: "them.bsky.social" }],

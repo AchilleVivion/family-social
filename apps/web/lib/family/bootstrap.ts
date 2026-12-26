@@ -7,7 +7,8 @@ import {
   listFamilyMembersAsContacts,
 } from "./chat";
 import { listContactChatConversations, redeemContactInvites } from "./contacts";
-import type { Conversation, FamilyBootstrap } from "./types";
+import { listPendingInvites } from "./interactions";
+import type { Conversation, FamilyBootstrap, FamilyInvite } from "./types";
 
 function uniqueContacts(conversations: Conversation[]): Conversation[] {
   const seen = new Set<string>();
@@ -61,9 +62,21 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
     ...contacts.conversations,
   ]);
 
+  let invites: FamilyInvite[] = [];
+  try {
+    invites = await listPendingInvites(session);
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Could not read group invites: ${error.message}`
+        : "Could not read group invites.",
+    );
+  }
+
   return {
     groups,
     conversations,
+    invites,
     canCreateGroup,
     inviteCodeRequired,
     blockers: [...blockers, ...contacts.blockers],

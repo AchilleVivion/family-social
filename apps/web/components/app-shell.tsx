@@ -11,6 +11,14 @@ import {
   type SubmitEvent,
 } from "react";
 import { LoginScreen } from "@/components/login-screen";
+import {
+  MembersModal,
+  MomentCard,
+  MomentModal,
+  PhotoLightbox,
+  ShareMomentModal,
+  type OpenMoment,
+} from "@/components/moments-ui";
 import { initialsFromHandle } from "@/lib/atproto/handle";
 import { HOME_VIEW_ID } from "@/lib/family/lexicons";
 import { initialsFromName } from "@/lib/family/time";
@@ -19,6 +27,7 @@ import type {
   Conversation,
   FamilyBootstrap,
   FamilyGroup,
+  FamilyInvite,
   FeedResponse,
   GroupKind,
   MenuId,
@@ -94,7 +103,6 @@ export function AppShell() {
   const [thread, setThread] = useState<ChatMessage[]>([]);
   const [threadBlockers, setThreadBlockers] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const [caption, setCaption] = useState("");
   const messageListRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const leftScrollRef = useRef<HTMLDivElement>(null);
@@ -247,25 +255,6 @@ export function AppShell() {
     }
   }
 
-  async function shareMoment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedGroup) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    data.set("group", selectedGroup.did);
-    data.set("caption", caption);
-    try {
-      await readJson(await fetch("/api/family/feed", { method: "POST", body: data }));
-      setCaption("");
-      form.reset();
-      await refreshFeed(selectedGroup.did);
-    } catch (error) {
-      setFeedBlockers([
-        error instanceof Error ? error.message : "Could not share that moment.",
-      ]);
-    }
-  }
-
   if (sessionStatus === "loading") {
     return (
       <main className="login-screen">
@@ -327,12 +316,16 @@ export function AppShell() {
           blockers={[loadError, ...(bootstrap?.blockers ?? []), ...feedBlockers].filter(
             (item): item is string => Boolean(item),
           )}
-          caption={caption}
           feedRef={feedRef}
           profile={profile}
+          contacts={bootstrap?.conversations ?? []}
+          invites={bootstrap?.invites ?? []}
           notifications={feed.slice(0, 8)}
-          onCaptionChange={setCaption}
-          onShare={shareMoment}
+          onRefreshFeed={() => refreshFeed(groupId)}
+          onAcceptedInvite={async () => {
+            await refreshBootstrap();
+            await refreshFeed(groupId);
+          }}
         />
         <MessengerPane
           phonePane={phonePane}
@@ -443,6 +436,8 @@ function LeftPane({
               groupName={groupName}
               profile={profile}
               notifications={[]}
+              invites={bootstrap?.invites ?? []}
+              onAcceptedInvite={onCreated}
             />
           </section>
         ) : null}
@@ -592,12 +587,13 @@ function CenterPane({
   memberCount,
   feed,
   blockers,
-  caption,
   feedRef,
   profile,
+  contacts,
+  invites,
   notifications,
-  onCaptionChange,
-  onShare,
+  onRefreshFeed,
+  onAcceptedInvite,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
@@ -606,23 +602,77 @@ function CenterPane({
   memberCount: number;
   feed: Moment[];
   blockers: string[];
-  caption: string;
   feedRef: RefObject<HTMLDivElement | null>;
   profile: SignedInProfile;
+  contacts: Conversation[];
+  invites: FamilyInvite[];
   notifications: Moment[];
-  onCaptionChange: (value: string) => void;
-  onShare: (event: FormEvent<HTMLFormElement>) => void;
+  onRefreshFeed: () => Promise<void>;
+  onAcceptedInvite: () => Promise<void>;
 }>) {
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [openMoment, setOpenMoment] = useState<OpenMoment | null>(null);
+  const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const liveMoment =
+    openMoment && feed.find((item) => item.id === openMoment.moment.id)
+      ? { ...openMoment, moment: feed.find((item) => item.id === openMoment.moment.id) as Moment }
+      : openMoment;
+
+  async function refreshNow() {
+    setRefreshing(true);
+    try {
+      await onRefreshFeed();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function react(moment: Moment, emoji: string | null) {
+    await readJson(
+      await fetch("/api/family/reaction", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          group: moment.groupDid,
+          moment: moment.id,
+          emoji: emoji ?? undefined,
+        }),
+      }),
+    );
+    await onRefreshFeed();
+  }
+
   return (
     <main className={paneClass("pane pane-center", phonePane === "moments")}>
       <div className="center-head">
-        <div>
-          <p className="brand-kicker">Moments</p>
-          <h2>{groupName}</h2>
+        <div className="center-head-title">
+          <button
+            type="button"
+            className="refresh-feed"
+            aria-label="Refresh feed"
+            onClick={() => void refreshNow()}
+            disabled={refreshing}
+          >
+            ↻
+          </button>
+          <div>
+            <p className="brand-kicker">Moments</p>
+            <h2>{groupName}</h2>
+          </div>
         </div>
-        <p className="muted">
-          {selectedGroup ? `${memberCount} members` : "All Famileo groups"}
-        </p>
+        {selectedGroup ? (
+          <button
+            type="button"
+            className="member-count"
+            onClick={() => setMembersOpen(true)}
+          >
+            {memberCount} members
+          </button>
+        ) : (
+          <p className="muted">All Famileo groups</p>
+        )}
       </div>
 
       <div className="pane-scroll" ref={feedRef} data-testid="moments-feed">
@@ -634,20 +684,13 @@ function CenterPane({
               </p>
             ))}
             {selectedGroup ? (
-              <form className="share-moment" onSubmit={(event) => void onShare(event)}>
-                <label className="sr-only" htmlFor="moment-caption">
-                  Share a moment
-                </label>
-                <textarea
-                  id="moment-caption"
-                  rows={2}
-                  placeholder={`Share a moment in ${selectedGroup.name}`}
-                  value={caption}
-                  onChange={(event) => onCaptionChange(event.target.value)}
-                />
-                <input name="photo" type="file" accept="image/*" />
-                <button type="submit">Share</button>
-              </form>
+              <button
+                type="button"
+                className="share-moment-button"
+                onClick={() => setShareOpen(true)}
+              >
+                Share a moment
+              </button>
             ) : (
               <p className="muted">
                 Home is a combined view, not a group. Choose a Famileo group to
@@ -658,27 +701,14 @@ function CenterPane({
               <p className="muted">No moments yet in this view.</p>
             ) : null}
             {feed.map((moment) => (
-              <article key={moment.id} className="moment-card">
-                <header>
-                  {initialsAvatar(initialsFromName(moment.author), "ink")}
-                  <div>
-                    <strong>{moment.author}</strong>
-                    <small>
-                      {moment.when}
-                      {selectedGroup ? "" : ` · ${moment.groupName}`}
-                    </small>
-                  </div>
-                </header>
-                {moment.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    className="moment-photo-img"
-                    src={moment.photoUrl}
-                    alt={moment.photoLabel}
-                  />
-                ) : null}
-                <p>{moment.caption}</p>
-              </article>
+              <MomentCard
+                key={moment.id}
+                moment={moment}
+                showGroup={!selectedGroup}
+                onOpen={(focusComment) => setOpenMoment({ moment, focusComment })}
+                onOpenPhoto={(src, alt) => setPhoto({ src, alt })}
+                onReact={(emoji) => void react(moment, emoji)}
+              />
             ))}
           </>
         ) : (
@@ -688,10 +718,38 @@ function CenterPane({
               groupName={groupName}
               profile={profile}
               notifications={notifications}
+              invites={invites}
+              onAcceptedInvite={onAcceptedInvite}
             />
           </div>
         )}
       </div>
+      {membersOpen && selectedGroup ? (
+        <MembersModal
+          group={selectedGroup}
+          contacts={contacts}
+          onClose={() => setMembersOpen(false)}
+        />
+      ) : null}
+      {shareOpen && selectedGroup ? (
+        <ShareMomentModal
+          group={selectedGroup}
+          onClose={() => setShareOpen(false)}
+          onShared={() => onRefreshFeed()}
+        />
+      ) : null}
+      {liveMoment ? (
+        <MomentModal
+          moment={liveMoment.moment}
+          focusComment={liveMoment.focusComment}
+          onClose={() => setOpenMoment(null)}
+          onChanged={() => onRefreshFeed()}
+          onOpenPhoto={(src, alt) => setPhoto({ src, alt })}
+        />
+      ) : null}
+      {photo ? (
+        <PhotoLightbox src={photo.src} alt={photo.alt} onClose={() => setPhoto(null)} />
+      ) : null}
     </main>
   );
 }
@@ -876,11 +934,15 @@ function CenterContent({
   groupName,
   profile,
   notifications,
+  invites,
+  onAcceptedInvite,
 }: Readonly<{
   menuId: MenuId;
   groupName: string;
   profile: SignedInProfile;
   notifications: Moment[];
+  invites: FamilyInvite[];
+  onAcceptedInvite: () => Promise<void>;
 }>) {
   if (menuId === "profile") {
     return (
@@ -920,7 +982,36 @@ function CenterContent({
   return (
     <section className="detail-card">
       <h2>Notifications</h2>
-      {notifications.length === 0 ? (
+      {invites.length > 0 ? (
+        <ul className="settings-list" data-testid="invite-notifications">
+          {invites.map((invite) => (
+            <li key={invite.groupDid}>
+              <span>
+                Invite to {invite.name}
+                {invite.message ? ` · ${invite.message}` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    await readJson(
+                      await fetch("/api/family/invite", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ group: invite.groupDid, accept: true }),
+                      }),
+                    );
+                    await onAcceptedInvite();
+                  })();
+                }}
+              >
+                Accept
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {notifications.length === 0 && invites.length === 0 ? (
         <p className="muted">No recent moments.</p>
       ) : (
         <ul className="settings-list">

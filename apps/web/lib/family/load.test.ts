@@ -107,6 +107,42 @@ describe("membership and feed loading", () => {
             ],
           };
         }
+        if (params?.collection === "social.grain.comment") {
+          return {
+            records: [
+              {
+                uri: "at:space/comment",
+                cid: "bafyc",
+                repo: "did:plc:me",
+                createdAt: "2026-12-25T10:05:00.000Z",
+                value: {
+                  $type: "social.grain.comment",
+                  text: "Save me a plate.",
+                  subject: "at:space/photo",
+                  createdAt: "2026-12-25T10:05:00.000Z",
+                },
+              },
+            ],
+          };
+        }
+        if (params?.collection === "social.familysocial.moment.reaction") {
+          return {
+            records: [
+              {
+                uri: "at:space/react",
+                cid: "bafyr",
+                repo: "did:plc:me",
+                createdAt: "2026-12-25T10:06:00.000Z",
+                value: {
+                  $type: "social.familysocial.moment.reaction",
+                  subject: "at:space/photo",
+                  emoji: "❤️",
+                  createdAt: "2026-12-25T10:06:00.000Z",
+                },
+              },
+            ],
+          };
+        }
         if (params?.collection === "social.kinspaces.chat.message") {
           return {
             records: [
@@ -170,8 +206,69 @@ describe("membership and feed loading", () => {
   it("loads Home and group feeds from Space records", async () => {
     const home = await loadFeed(session, "home");
     expect(home.moments[0]?.caption).toBe("Sunday roast is on.");
+    expect(home.moments[0]?.comments[0]?.text).toBe("Save me a plate.");
+    expect(home.moments[0]?.viewerReaction).toBe("❤️");
     const group = await loadFeed(session, FAMILY);
     expect(group.moments).toHaveLength(1);
+  });
+
+  it("keeps moments when comments cannot be listed", async () => {
+    vi.mocked(hostQuery).mockImplementation(async (_session, method, params) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: FAMILY,
+              handle: "the-family.family-social-group-host.fly.dev",
+              displayName: "The Family",
+              memberCount: 2,
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: FAMILY,
+            handle: "the-family.family-social-group-host.fly.dev",
+            displayName: "The Family",
+            description: "Everyone",
+            memberCount: 2,
+          },
+          spaces: [
+            {
+              uri: `at:space/${FAMILY}/social.grain.group.pool/self`,
+              spaceType: "social.grain.group.pool",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.listSpaceRecords") {
+        if (params?.collection === "social.grain.comment") throw "index down";
+        if (params?.collection === "social.grain.photo") {
+          return {
+            records: [
+              {
+                uri: "at:space/photo",
+                cid: "bafy",
+                repo: "did:plc:them",
+                createdAt: "2026-12-25T10:00:00.000Z",
+                value: {
+                  $type: "social.grain.photo",
+                  alt: "Sunday roast is on.",
+                  createdAt: "2026-12-25T10:00:00.000Z",
+                },
+              },
+            ],
+          };
+        }
+        return { records: [] };
+      }
+      return {};
+    });
+    const feed = await loadFeed(session, FAMILY);
+    expect(feed.moments).toHaveLength(1);
+    expect(feed.blockers.join(" ")).toMatch(/comments or reactions/);
   });
 
   it("loads bootstrap chats for groups and members", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveHandleForDid } from "./identity";
+import { resolveDidForHandle, resolveHandleForDid } from "./identity";
 
 describe("resolveHandleForDid", () => {
   it("reads the at:// handle from a PLC document", async () => {
@@ -42,6 +42,29 @@ describe("resolveHandleForDid", () => {
     const fetchImpl = vi.fn(async () => Response.json({}));
     await expect(
       resolveHandleForDid("did:plc:abc", fetchImpl as unknown as typeof fetch),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("resolveDidForHandle", () => {
+  it("reads a DID from the public Bluesky resolver", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ did: "did:plc:priya" }));
+    await expect(
+      resolveDidForHandle("priya.bsky.social", fetchImpl as unknown as typeof fetch),
+    ).resolves.toBe("did:plc:priya");
+  });
+
+  it("returns null when the handle cannot be resolved", async () => {
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 404 }));
+    await expect(
+      resolveDidForHandle("missing.bsky.social", fetchImpl as unknown as typeof fetch),
+    ).resolves.toBeNull();
+  });
+
+  it("returns null when the resolver omits a DID", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({}));
+    await expect(
+      resolveDidForHandle("priya.bsky.social", fetchImpl as unknown as typeof fetch),
     ).resolves.toBeNull();
   });
 });

@@ -11,7 +11,7 @@
  * publish a default collection set. Messenger stays on group Space records.
  */
 export const MOMENTS_SPACE_SCOPE =
-  "space:social.grain.group.pool?authority=*&skey=self&collection=social.grain.photo&collection=app.bsky.feed.post";
+  "space:social.grain.group.pool?authority=*&skey=self&collection=social.grain.photo&collection=app.bsky.feed.post&collection=social.grain.comment&collection=social.familysocial.moment.reaction";
 export const MESSENGER_SPACE_SCOPE =
   "space:social.kinspaces.community?authority=*&skey=chat&collection=social.kinspaces.chat.message&collection=social.grain.chat.message";
 export const INBOX_SPACE_SCOPE =
@@ -28,6 +28,8 @@ export const ATPROTO_SCOPE = [
 const REQUIRED_SCOPE_MARKERS = [
   "transition:generic",
   "space:social.grain.group.pool",
+  "social.grain.comment",
+  "social.familysocial.moment.reaction",
   "space:social.kinspaces.community",
   "space:org.atgrp.inbox",
 ] as const;
