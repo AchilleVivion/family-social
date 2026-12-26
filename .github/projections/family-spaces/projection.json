@@ -1,0 +1,38 @@
+{
+  "id": "family-spaces",
+  "title": "Family Spaces and lexicons",
+  "extractor": {
+    "sources": [
+      ".github/projections/family-spaces/extract.mjs"
+    ],
+    "access": "files",
+    "command": [
+      "node",
+      ".github/projections/family-spaces/extract.mjs"
+    ]
+  },
+  "renderer": {
+    "sources": [
+      ".github/projections/family-spaces/renderer/src",
+      ".github/projections/family-spaces/renderer/package.json",
+      ".github/projections/family-spaces/renderer/renderer.json",
+      ".github/projections/family-spaces/renderer/vite.config.ts",
+      ".github/projections/family-spaces/renderer/tsconfig.json"
+    ],
+    "source": ".github/projections/family-spaces/renderer"
+  },
+  "execution": {
+    "determinism": "pure",
+    "scope": [
+      "apps/web/lib/family/lexicons.ts",
+      "apps/web/lib/family/policy.ts",
+      "apps/web/lib/config.ts",
+      "apps/web"
+    ]
+  },
+  "relevance": [
+    "apps/web/lib/family/lexicons.ts",
+    "apps/web/lib/family/policy.ts",
+    "apps/web/lib/config.ts"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "space-writes",
+  "title": "Moments, reactions, and messenger Space writes",
+  "extractor": {
+    "sources": [
+      ".github/projections/space-writes/extract.mjs"
+    ],
+    "access": "files",
+    "command": [
+      "node",
+      ".github/projections/space-writes/extract.mjs"
+    ]
+  },
+  "renderer": {
+    "sources": [
+      ".github/projections/space-writes/renderer/src",
+      ".github/projections/space-writes/renderer/package.json",
+      ".github/projections/space-writes/renderer/renderer.json",
+      ".github/projections/space-writes/renderer/vite.config.ts",
+      ".github/projections/space-writes/renderer/tsconfig.json"
+    ],
+    "source": ".github/projections/space-writes/renderer"
+  },
+  "execution": {
+    "determinism": "pure",
+    "scope": [
+      "apps/web/app/api/family",
+      "apps/web/lib/family",
+      "apps/web"
+    ]
+  },
+  "relevance": [
+    "apps/web/app/api/family/**",
+    "apps/web/lib/family/**"
+  ]
+}
