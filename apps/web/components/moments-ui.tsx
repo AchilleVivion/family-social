@@ -33,6 +33,59 @@ function initialsAvatar(initials: string, tone = "warm") {
   );
 }
 
+export function LoadingPhoto({
+  src,
+  alt,
+  className,
+}: Readonly<{
+  src: string;
+  alt: string;
+  className: string;
+}>) {
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const loaded = loadedSrc === src;
+  const failed = failedSrc === src;
+
+  return (
+    <span className={`photo-frame ${loaded ? "is-loaded" : ""}`}>
+      {!loaded && !failed ? (
+        <span className="photo-placeholder" data-testid="photo-loading" aria-hidden="true" />
+      ) : null}
+      {failed ? <span className="photo-placeholder is-failed">Photo unavailable</span> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        className={className}
+        src={src}
+        alt={alt}
+        draggable={false}
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setFailedSrc(src)}
+      />
+    </span>
+  );
+}
+
+export function FeedPlaceholder() {
+  return (
+    <div className="feed-placeholder" data-testid="feed-loading" aria-busy="true" aria-live="polite">
+      <p className="muted">Loading moments…</p>
+      <div className="moment-skeleton" />
+      <div className="moment-skeleton" />
+    </div>
+  );
+}
+
+export function ListPlaceholder({ label }: Readonly<{ label: string }>) {
+  return (
+    <div className="list-placeholder" data-testid="list-loading" aria-busy="true" aria-live="polite">
+      <p className="muted">{label}</p>
+      <div className="moment-skeleton compact" />
+      <div className="moment-skeleton compact" />
+    </div>
+  );
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   const data = (await response.json()) as T & { error?: string };
   if (!response.ok) {
@@ -95,7 +148,8 @@ export function MembersModal({
   const [handle, setHandle] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,10 +161,12 @@ export function MembersModal({
         if (cancelled) return;
         setMembers(data.members);
         setCanInvite(data.viewerCanInvite);
+        setLoading(false);
       })
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(loadError instanceof Error ? loadError.message : "Could not load members.");
+          setLoading(false);
         }
       });
     return () => {
@@ -118,8 +174,8 @@ export function MembersModal({
     };
   }, [group.did]);
 
-  async function invite(target: string) {
-    setPending(true);
+  async function invite(target: string, key: string) {
+    setPendingKey(key);
     setError(null);
     setStatus(null);
     try {
@@ -135,7 +191,7 @@ export function MembersModal({
     } catch (inviteError) {
       setError(inviteError instanceof Error ? inviteError.message : "Could not send that invite.");
     } finally {
-      setPending(false);
+      setPendingKey(null);
     }
   }
 
@@ -153,18 +209,22 @@ export function MembersModal({
         </button>
       </header>
       {error ? <p className="login-error">{error}</p> : null}
-      <ul className="member-list" data-testid="member-list">
-        {members.map((member) => (
-          <li key={member.did}>
-            {initialsAvatar(initialsFromName(member.handle), "ink")}
-            <span>
-              <strong>@{member.handle.replace(/^@/, "")}</strong>
-              {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {canInvite ? (
+      {loading ? (
+        <ListPlaceholder label="Loading members…" />
+      ) : (
+        <ul className="member-list" data-testid="member-list">
+          {members.map((member) => (
+            <li key={member.did}>
+              {initialsAvatar(initialsFromName(member.handle), "ink")}
+              <span>
+                <strong>@{member.handle.replace(/^@/, "")}</strong>
+                {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canInvite && !loading ? (
         <div className="invite-panel">
           <h3>Invite a member</h3>
           {inviteContacts.length > 0 ? (
@@ -173,10 +233,10 @@ export function MembersModal({
                 <li key={contact.id}>
                   <button
                     type="button"
-                    disabled={pending}
-                    onClick={() => void invite(contact.handle || contact.did || "")}
+                    disabled={pendingKey !== null}
+                    onClick={() => void invite(contact.handle || contact.did || "", contact.id)}
                   >
-                    Invite {contact.name}
+                    {pendingKey === contact.id ? "Inviting…" : `Invite ${contact.name}`}
                   </button>
                 </li>
               ))}
@@ -188,7 +248,7 @@ export function MembersModal({
             className="invite-handle"
             onSubmit={(event) => {
               event.preventDefault();
-              if (handle.trim()) void invite(handle.trim());
+              if (handle.trim()) void invite(handle.trim(), "handle");
             }}
           >
             <label htmlFor="invite-handle">Bluesky handle</label>
@@ -198,15 +258,15 @@ export function MembersModal({
               onChange={(event) => setHandle(event.target.value)}
               placeholder="name.bsky.social"
             />
-            <button type="submit" disabled={pending || !handle.trim()}>
-              {pending ? "Inviting…" : "Invite handle"}
+            <button type="submit" disabled={pendingKey !== null || !handle.trim()}>
+              {pendingKey === "handle" ? "Inviting…" : "Invite handle"}
             </button>
           </form>
           {status ? <p className="muted">{status}</p> : null}
         </div>
-      ) : (
+      ) : !loading ? (
         <p className="muted">Only a group administrator can invite members.</p>
-      )}
+      ) : null}
     </ModalDialog>
   );
 }
@@ -285,8 +345,9 @@ export function ShareMomentModal({
           onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)}
         />
         {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="share-preview" src={preview} alt="Preview" data-testid="photo-preview" />
+          <span data-testid="photo-preview">
+            <LoadingPhoto className="share-preview" src={preview} alt="Preview" />
+          </span>
         ) : null}
         <button type="submit" disabled={pending}>
           {pending ? "Sharing…" : "Post"}
@@ -367,13 +428,12 @@ export function PhotoLightbox({
         onPointerUp={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={alt}
-          draggable={false}
+        <span
+          className="lightbox-photo"
           style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
-        />
+        >
+          <LoadingPhoto className="lightbox-photo-img" src={src} alt={alt} />
+        </span>
       </button>
     </ModalDialog>
   );
@@ -383,17 +443,18 @@ export function MomentModal({
   moment,
   focusComment,
   onClose,
-  onChanged,
+  onComment,
   onOpenPhoto,
 }: Readonly<{
   moment: Moment;
   focusComment: boolean;
   onClose: () => void;
-  onChanged: () => Promise<void>;
+  onComment: (text: string) => Promise<void>;
   onOpenPhoto: (src: string, alt: string) => void;
 }>) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -405,19 +466,17 @@ export function MomentModal({
   async function submitComment(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = text.trim();
-    if (!value) return;
+    if (!value || pending) return;
+    setPending(true);
+    setError(null);
+    setText("");
     try {
-      await readJson(
-        await fetch("/api/family/comment", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ group: moment.groupDid, moment: moment.id, text: value }),
-        }),
-      );
-      setText("");
-      await onChanged();
+      await onComment(value);
     } catch (commentError) {
+      setText(value);
       setError(commentError instanceof Error ? commentError.message : "Could not post that comment.");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -441,8 +500,7 @@ export function MomentModal({
           className="moment-photo-button"
           onClick={() => onOpenPhoto(moment.photoUrl as string, moment.photoLabel)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
+          <LoadingPhoto className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
         </button>
       ) : null}
       <p>{moment.caption}</p>
@@ -450,7 +508,7 @@ export function MomentModal({
       <section className="comment-list" aria-label="Comments" data-testid="comment-list">
         {moment.comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
         {moment.comments.map((comment) => (
-          <article key={comment.id} className="comment-item">
+          <article key={comment.id} className={`comment-item ${comment.id.startsWith("pending-") ? "is-pending" : ""}`}>
             <strong>{comment.author}</strong>
             <small>{comment.when}</small>
             <p>{comment.text}</p>
@@ -468,8 +526,11 @@ export function MomentModal({
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Write a comment"
+          disabled={pending}
         />
-        <button type="submit">Comment</button>
+        <button type="submit" disabled={pending}>
+          {pending ? "Posting…" : "Comment"}
+        </button>
       </form>
     </ModalDialog>
   );
@@ -511,8 +572,7 @@ export function MomentCard({
           className="moment-photo-button"
           onClick={() => onOpenPhoto(moment.photoUrl as string, moment.photoLabel)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
+          <LoadingPhoto className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
         </button>
       ) : null}
       <div className="moment-actions">

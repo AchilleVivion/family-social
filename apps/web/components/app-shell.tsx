@@ -12,6 +12,8 @@ import {
 } from "react";
 import { LoginScreen } from "@/components/login-screen";
 import {
+  FeedPlaceholder,
+  ListPlaceholder,
   MembersModal,
   MomentCard,
   MomentModal,
@@ -21,6 +23,7 @@ import {
 } from "@/components/moments-ui";
 import { initialsFromHandle } from "@/lib/atproto/handle";
 import { HOME_VIEW_ID } from "@/lib/family/lexicons";
+import { appendMomentComment, applyViewerReaction } from "@/lib/family/reaction-view";
 import { initialsFromName } from "@/lib/family/time";
 import type {
   ChatMessage,
@@ -99,6 +102,8 @@ export function AppShell() {
   const [menuId, setMenuId] = useState<MenuId>("moments");
   const [phonePane, setPhonePane] = useState<PhonePane>("moments");
   const [feed, setFeed] = useState<Moment[]>([]);
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedActionError, setFeedActionError] = useState<string | null>(null);
   const [feedBlockers, setFeedBlockers] = useState<string[]>([]);
   const [thread, setThread] = useState<ChatMessage[]>([]);
   const [threadBlockers, setThreadBlockers] = useState<string[]>([]);
@@ -125,12 +130,17 @@ export function AppShell() {
     return data;
   }
 
-  async function refreshFeed(nextGroup = groupId) {
-    const data = await readJson<FeedResponse>(
-      await fetch(`/api/family/feed?group=${encodeURIComponent(nextGroup)}`),
-    );
-    setFeed(data.moments);
-    setFeedBlockers(data.blockers);
+  async function refreshFeed(nextGroup = groupId, quiet = false) {
+    if (!quiet) setFeedLoading(true);
+    try {
+      const data = await readJson<FeedResponse>(
+        await fetch(`/api/family/feed?group=${encodeURIComponent(nextGroup)}`),
+      );
+      setFeed(data.moments);
+      setFeedBlockers(data.blockers);
+    } finally {
+      if (!quiet) setFeedLoading(false);
+    }
   }
 
   async function refreshThread(nextChat: string) {
@@ -153,6 +163,7 @@ export function AppShell() {
         if (cancelled) return;
         if (data.signedIn && data.did && data.handle) {
           setProfile({ did: data.did, handle: data.handle });
+          setFeedLoading(true);
           setSessionStatus("in");
           return;
         }
@@ -180,10 +191,12 @@ export function AppShell() {
         if (cancelled) return;
         setFeed(feed.moments);
         setFeedBlockers(feed.blockers);
+        setFeedLoading(false);
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : "Could not load family data.");
+          setFeedLoading(false);
         }
       });
     return () => {
@@ -201,6 +214,7 @@ export function AppShell() {
     setGroupId(next);
     setMenuId("moments");
     setPhonePane("moments");
+    setFeedActionError(null);
     feedRef.current?.scrollTo({ top: 0 });
     void refreshFeed(next).catch((error: unknown) => {
       setFeed([]);
@@ -208,6 +222,81 @@ export function AppShell() {
         error instanceof Error ? error.message : "Could not load this feed.",
       ]);
     });
+  }
+
+  async function reactToMoment(moment: Moment, emoji: string | null) {
+    const previous = moment;
+    setFeedActionError(null);
+    setFeed((current) =>
+      current.map((item) => (item.id === moment.id ? applyViewerReaction(item, emoji) : item)),
+    );
+    try {
+      await readJson(
+        await fetch("/api/family/reaction", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            group: moment.groupDid,
+            moment: moment.id,
+            emoji: emoji ?? undefined,
+          }),
+        }),
+      );
+    } catch (error) {
+      setFeed((current) =>
+        current.map((item) => (item.id === previous.id ? previous : item)),
+      );
+      setFeedActionError(
+        error instanceof Error ? error.message : "Could not save that reaction.",
+      );
+      return;
+    }
+    try {
+      await refreshFeed(groupId, true);
+    } catch {
+      // Keep the optimistic reaction if the follow-up read fails.
+    }
+  }
+
+  async function commentOnOpenMoment(moment: Moment, text: string) {
+    const pendingId = `pending-${moment.id}-${text}`;
+    setFeed((current) =>
+      current.map((item) =>
+        item.id === moment.id
+          ? appendMomentComment(item, {
+              id: pendingId,
+              author: profile?.handle ?? "You",
+              authorDid: profile?.did ?? "",
+              text,
+              when: "Just now",
+              createdAt: new Date().toISOString(),
+            })
+          : item,
+      ),
+    );
+    try {
+      await readJson(
+        await fetch("/api/family/comment", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ group: moment.groupDid, moment: moment.id, text }),
+        }),
+      );
+    } catch (error) {
+      setFeed((current) =>
+        current.map((item) =>
+          item.id === moment.id
+            ? { ...item, comments: item.comments.filter((comment) => comment.id !== pendingId) }
+            : item,
+        ),
+      );
+      throw error;
+    }
+    try {
+      await refreshFeed(groupId, true);
+    } catch {
+      // Keep the optimistic comment if the follow-up read fails.
+    }
   }
 
   function selectChat(next: string) {
@@ -313,6 +402,8 @@ export function AppShell() {
           selectedGroup={selectedGroup}
           memberCount={selectedGroup?.memberCount ?? famileoGroups.reduce((sum, group) => sum + group.memberCount, 0)}
           feed={feed}
+          feedLoading={feedLoading}
+          feedActionError={feedActionError}
           blockers={[loadError, ...(bootstrap?.blockers ?? []), ...feedBlockers].filter(
             (item): item is string => Boolean(item),
           )}
@@ -322,6 +413,8 @@ export function AppShell() {
           invites={bootstrap?.invites ?? []}
           notifications={feed.slice(0, 8)}
           onRefreshFeed={() => refreshFeed(groupId)}
+          onReact={reactToMoment}
+          onComment={commentOnOpenMoment}
           onAcceptedInvite={async () => {
             await refreshBootstrap();
             await refreshFeed(groupId);
@@ -436,6 +529,7 @@ function LeftPane({
               groupName={groupName}
               profile={profile}
               notifications={[]}
+              notificationsLoading={!bootstrap && !loadError}
               invites={bootstrap?.invites ?? []}
               onAcceptedInvite={onCreated}
             />
@@ -449,6 +543,7 @@ function LeftPane({
             group host.
           </p>
           {loadError ? <p className="login-error">{loadError}</p> : null}
+          {!bootstrap && !loadError ? <ListPlaceholder label="Loading groups…" /> : null}
           <button
             type="button"
             className={`group-item ${groupId === HOME_VIEW_ID ? "is-selected" : ""}`}
@@ -586,6 +681,8 @@ function CenterPane({
   selectedGroup,
   memberCount,
   feed,
+  feedLoading,
+  feedActionError,
   blockers,
   feedRef,
   profile,
@@ -593,6 +690,8 @@ function CenterPane({
   invites,
   notifications,
   onRefreshFeed,
+  onReact,
+  onComment,
   onAcceptedInvite,
 }: Readonly<{
   phonePane: PhonePane;
@@ -601,6 +700,8 @@ function CenterPane({
   selectedGroup: FamilyGroup | null;
   memberCount: number;
   feed: Moment[];
+  feedLoading: boolean;
+  feedActionError: string | null;
   blockers: string[];
   feedRef: RefObject<HTMLDivElement | null>;
   profile: SignedInProfile;
@@ -608,6 +709,8 @@ function CenterPane({
   invites: FamilyInvite[];
   notifications: Moment[];
   onRefreshFeed: () => Promise<void>;
+  onReact: (moment: Moment, emoji: string | null) => Promise<void>;
+  onComment: (moment: Moment, text: string) => Promise<void>;
   onAcceptedInvite: () => Promise<void>;
 }>) {
   const [membersOpen, setMembersOpen] = useState(false);
@@ -631,33 +734,19 @@ function CenterPane({
     }
   }
 
-  async function react(moment: Moment, emoji: string | null) {
-    await readJson(
-      await fetch("/api/family/reaction", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          group: moment.groupDid,
-          moment: moment.id,
-          emoji: emoji ?? undefined,
-        }),
-      }),
-    );
-    await onRefreshFeed();
-  }
-
   return (
     <main className={paneClass("pane pane-center", phonePane === "moments")}>
       <div className="center-head">
         <div className="center-head-title">
           <button
             type="button"
-            className="refresh-feed"
+            className={`refresh-feed ${refreshing ? "is-pending" : ""}`}
             aria-label="Refresh feed"
+            aria-busy={refreshing}
             onClick={() => void refreshNow()}
             disabled={refreshing}
           >
-            ↻
+            {refreshing ? "…" : "↻"}
           </button>
           <div>
             <p className="brand-kicker">Moments</p>
@@ -685,6 +774,7 @@ function CenterPane({
                 {blocker}
               </p>
             ))}
+            {feedActionError ? <p className="login-error">{feedActionError}</p> : null}
             {selectedGroup ? (
               <button
                 type="button"
@@ -699,19 +789,22 @@ function CenterPane({
                 share a moment.
               </p>
             )}
-            {feed.length === 0 ? (
+            {feedLoading ? <FeedPlaceholder /> : null}
+            {!feedLoading && feed.length === 0 ? (
               <p className="muted">No moments yet in this view.</p>
             ) : null}
-            {feed.map((moment) => (
-              <MomentCard
-                key={moment.id}
-                moment={moment}
-                showGroup={!selectedGroup}
-                onOpen={(focusComment) => setOpenMoment({ moment, focusComment })}
-                onOpenPhoto={(src, alt) => setPhoto({ src, alt })}
-                onReact={(emoji) => void react(moment, emoji)}
-              />
-            ))}
+            {!feedLoading
+              ? feed.map((moment) => (
+                  <MomentCard
+                    key={moment.id}
+                    moment={moment}
+                    showGroup={!selectedGroup}
+                    onOpen={(focusComment) => setOpenMoment({ moment, focusComment })}
+                    onOpenPhoto={(src, alt) => setPhoto({ src, alt })}
+                    onReact={(emoji) => void onReact(moment, emoji)}
+                  />
+                ))
+              : null}
           </>
         ) : (
           <div className="desktop-menu-detail">
@@ -720,6 +813,7 @@ function CenterPane({
               groupName={groupName}
               profile={profile}
               notifications={notifications}
+              notificationsLoading={feedLoading}
               invites={invites}
               onAcceptedInvite={onAcceptedInvite}
             />
@@ -745,7 +839,7 @@ function CenterPane({
           moment={liveMoment.moment}
           focusComment={liveMoment.focusComment}
           onClose={() => setOpenMoment(null)}
-          onChanged={() => onRefreshFeed()}
+          onComment={(text) => onComment(liveMoment.moment, text)}
           onOpenPhoto={(src, alt) => setPhoto({ src, alt })}
         />
       ) : null}
@@ -931,11 +1025,50 @@ function PhoneTabs({
   );
 }
 
+function AcceptInviteButton({
+  groupDid,
+  onAcceptedInvite,
+}: Readonly<{
+  groupDid: string;
+  onAcceptedInvite: () => Promise<void>;
+}>) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function accept() {
+    setPending(true);
+    setError(null);
+    try {
+      await readJson(
+        await fetch("/api/family/invite", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ group: groupDid, accept: true }),
+        }),
+      );
+      await onAcceptedInvite();
+    } catch (acceptError) {
+      setError(acceptError instanceof Error ? acceptError.message : "Could not accept that invite.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <span className="accept-invite">
+      <button type="button" disabled={pending} onClick={() => void accept()}>
+        {pending ? "Accepting…" : "Accept"}
+      </button>
+      {error ? <small className="login-error">{error}</small> : null}
+    </span>
+  );
+}
+
 function CenterContent({
   menuId,
   groupName,
   profile,
   notifications,
+  notificationsLoading,
   invites,
   onAcceptedInvite,
 }: Readonly<{
@@ -943,6 +1076,7 @@ function CenterContent({
   groupName: string;
   profile: SignedInProfile;
   notifications: Moment[];
+  notificationsLoading: boolean;
   invites: FamilyInvite[];
   onAcceptedInvite: () => Promise<void>;
 }>) {
@@ -992,28 +1126,17 @@ function CenterContent({
                 Invite to {invite.name}
                 {invite.message ? ` · ${invite.message}` : ""}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  void (async () => {
-                    await readJson(
-                      await fetch("/api/family/invite", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ group: invite.groupDid, accept: true }),
-                      }),
-                    );
-                    await onAcceptedInvite();
-                  })();
-                }}
-              >
-                Accept
-              </button>
+              <AcceptInviteButton
+                groupDid={invite.groupDid}
+                onAcceptedInvite={onAcceptedInvite}
+              />
             </li>
           ))}
         </ul>
       ) : null}
-      {notifications.length === 0 && invites.length === 0 ? (
+      {notificationsLoading ? (
+        <ListPlaceholder label="Loading notifications…" />
+      ) : notifications.length === 0 && invites.length === 0 ? (
         <p className="muted">No recent moments.</p>
       ) : (
         <ul className="settings-list">
