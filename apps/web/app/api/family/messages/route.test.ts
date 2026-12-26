@@ -68,7 +68,7 @@ describe("/api/family/messages", () => {
   });
 
   it("sends a message", async () => {
-    vi.mocked(sendChatMessage).mockResolvedValue(undefined);
+    vi.mocked(sendChatMessage).mockResolvedValue({ uri: "at:space/msg", cid: "bafy" });
     const response = await POST(
       new Request("http://127.0.0.1:3000/api/family/messages", {
         method: "POST",
@@ -77,5 +77,9 @@ describe("/api/family/messages", () => {
       }),
     );
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      uri: "at:space/msg",
+    });
   });
 });
