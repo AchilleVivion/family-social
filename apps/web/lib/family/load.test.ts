@@ -319,7 +319,6 @@ describe("createFamilyGroup", () => {
 
     const result = await createFamilyGroup(session, {
       displayName: "Cousins",
-      address: "cousins",
       kind: "famileo",
       hostUrl: "https://family-social-group-host.fly.dev",
     });

@@ -385,14 +385,56 @@ describe("missing Spaces", () => {
     mockGroup({ moments: false, description: "FamilySocial messenger-only group" });
     const result = await createFamilyGroup(session(), {
       displayName: "Cousins",
-      address: "cousins",
       kind: "messenger-only",
       inviteCode: "abc",
       hostUrl: "https://family-social-group-host.fly.dev",
     });
     expect(result.group.kind).toBe("messenger-only");
+    expect(hostProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.internal.createGroup",
+      expect.objectContaining({
+        handle: expect.stringMatching(
+          /^fs-[0-9a-f]{16}\.family-social-group-host\.fly\.dev$/,
+        ),
+        displayName: "Cousins",
+      }),
+    );
+  });
+
+  it("retries createGroup when the generated handle is taken", async () => {
+    vi.mocked(hostProcedure)
+      .mockRejectedValueOnce(new HostError(400, "HandleTaken", "taken"))
+      .mockResolvedValue({ did: FAMILY });
+    vi.mocked(groupSpaceProcedure).mockResolvedValue({
+      space: `at:space/${FAMILY}/social.kinspaces.community/chat`,
+    });
+    mockGroup({ moments: false, description: "FamilySocial messenger-only group" });
+    const result = await createFamilyGroup(session(), {
+      displayName: "Cousins",
+      kind: "messenger-only",
+      hostUrl: "https://family-social-group-host.fly.dev",
+    });
+    expect(result.group.did).toBe(FAMILY);
+    const createCalls = vi
+      .mocked(hostProcedure)
+      .mock.calls.filter((call) => call[1] === "org.atgrp.internal.createGroup");
+    expect(createCalls).toHaveLength(2);
+    expect(createCalls[0]?.[2]).not.toEqual(createCalls[1]?.[2]);
+  });
+
+  it("gives up after repeated generated-handle collisions", async () => {
+    vi.mocked(hostProcedure).mockRejectedValue(new HostError(400, "HandleTaken", "taken"));
+    await expect(
+      createFamilyGroup(session(), {
+        displayName: "Cousins",
+        kind: "famileo",
+        hostUrl: "https://family-social-group-host.fly.dev",
+      }),
+    ).rejects.toThrow(/taken/);
   });
 });
+
 
 describe("contact threads", () => {
   it("returns unknown chat for a bad id", async () => {

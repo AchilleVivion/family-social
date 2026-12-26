@@ -119,7 +119,7 @@ async function readJson<T>(response: Response): Promise<T> {
   return data;
 }
 
-function ModalDialog({
+export function ModalDialog({
   labelledBy,
   label,
   className,

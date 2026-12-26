@@ -15,17 +15,12 @@ export async function POST(request: Request) {
       inviteCode?: string;
     };
     const displayName = body.displayName?.trim() ?? "";
-    const address = body.address?.trim() ?? "";
     const kind = body.kind === "messenger-only" ? "messenger-only" : "famileo";
-    if (!displayName || !address) {
-      return NextResponse.json(
-        { error: "displayName and address are required" },
-        { status: 400 },
-      );
+    if (!displayName) {
+      return NextResponse.json({ error: "displayName is required" }, { status: 400 });
     }
     const result = await createFamilyGroup(session, {
       displayName,
-      address,
       kind,
       inviteCode: body.inviteCode,
       hostUrl: requireGroupHostUrl(),

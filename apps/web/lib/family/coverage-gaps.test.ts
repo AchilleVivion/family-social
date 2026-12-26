@@ -336,15 +336,6 @@ describe("coverage gaps for family data", () => {
     await expect(listMembers(session(), FAMILY)).resolves.toHaveLength(1);
     await expect(listSpaceRecords(session(), FAMILY, "space")).resolves.toHaveLength(1);
 
-    await expect(
-      createFamilyGroup(session(), {
-        displayName: "Nope",
-        address: "!!!",
-        kind: "famileo",
-        hostUrl: "https://family-social-group-host.fly.dev",
-      }),
-    ).rejects.toThrow(/address/);
-
     vi.mocked(hostProcedure).mockResolvedValue({ did: FAMILY });
     vi.mocked(groupSpaceProcedure).mockRejectedValue(
       new HostError(400, "SpaceAlreadyExists", "exists"),
@@ -352,7 +343,6 @@ describe("coverage gaps for family data", () => {
     mockGroup();
     const created = await createFamilyGroup(session(), {
       displayName: "Cousins",
-      address: "cousins",
       kind: "famileo",
       hostUrl: "https://family-social-group-host.fly.dev",
     });
@@ -376,7 +366,6 @@ describe("coverage gaps for family data", () => {
     mockGroup();
     const partial = await createFamilyGroup(session(), {
       displayName: "Cousins",
-      address: "cousins",
       kind: "famileo",
       hostUrl: "https://family-social-group-host.fly.dev",
     });
