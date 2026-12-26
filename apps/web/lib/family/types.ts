@@ -13,6 +13,22 @@ export type FamilyGroup = {
   kind: GroupKind;
   momentsSpace: string | null;
   messengerSpace: string | null;
+  viewerIsAdmin?: boolean;
+  viewerCanInvite?: boolean;
+};
+
+export type GroupMember = {
+  did: string;
+  handle: string;
+  isAdmin: boolean;
+};
+
+export type FamilyInvite = {
+  groupDid: string;
+  handle: string;
+  name: string;
+  message: string;
+  createdAt: string;
 };
 
 export type Conversation = {
@@ -22,6 +38,21 @@ export type Conversation = {
   handle?: string;
   did?: string;
   groupDid?: string;
+};
+
+export type MomentComment = {
+  id: string;
+  author: string;
+  authorDid: string;
+  text: string;
+  when: string;
+  createdAt: string;
+};
+
+export type MomentReaction = {
+  emoji: string;
+  count: number;
+  mine: boolean;
 };
 
 export type Moment = {
@@ -35,6 +66,9 @@ export type Moment = {
   photoUrl: string | null;
   photoLabel: string;
   createdAt: string;
+  comments: MomentComment[];
+  reactions: MomentReaction[];
+  viewerReaction: string | null;
 };
 
 export type MessageSendStatus = "sending" | "sent" | "failed";
@@ -73,6 +107,7 @@ export type LiveMessageEvent = InboxItem & {
 export type FamilyBootstrap = {
   groups: FamilyGroup[];
   conversations: Conversation[];
+  invites: FamilyInvite[];
   canCreateGroup: boolean;
   inviteCodeRequired: boolean;
   blockers: string[];

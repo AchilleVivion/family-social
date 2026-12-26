@@ -12,6 +12,8 @@ import {
   messengerSpaceUri,
   momentsSpaceUri,
   parseChatId,
+  MOMENTS_COMMENT_COLLECTION,
+  MOMENTS_REACTION_COLLECTION,
 } from "./lexicons";
 
 describe("family lexicons", () => {
@@ -19,6 +21,8 @@ describe("family lexicons", () => {
     expect(momentsSpaceUri("did:plc:abc")).toBe(
       "at:space/did:plc:abc/social.grain.group.pool/self",
     );
+    expect(MOMENTS_COMMENT_COLLECTION).toBe("social.grain.comment");
+    expect(MOMENTS_REACTION_COLLECTION).toBe("social.familysocial.moment.reaction");
     expect(messengerSpaceUri("did:plc:abc")).toBe(
       "at:space/did:plc:abc/social.kinspaces.community/chat",
     );

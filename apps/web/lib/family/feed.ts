@@ -10,17 +10,32 @@ import {
 import { imageAspectRatio } from "./image";
 import {
   HOME_VIEW_ID,
+  MOMENTS_COMMENT_COLLECTION,
   MOMENTS_PHOTO_COLLECTION,
   MOMENTS_POST_COLLECTION,
+  MOMENTS_REACTION_COLLECTION,
 } from "./lexicons";
 import { formatWhen } from "./time";
-import type { FamilyGroup, FeedResponse, Moment } from "./types";
+import type {
+  FamilyGroup,
+  FeedResponse,
+  Moment,
+  MomentComment,
+  MomentReaction,
+} from "./types";
 
 const GRAIN_PHOTO_MAX_BYTES = 1_000_000;
 
 type BlobRef = {
   ref?: { $link?: string } | string;
   mimeType?: string;
+};
+
+type SpaceRecord = {
+  uri: string;
+  repo: string;
+  value: Record<string, unknown>;
+  createdAt: string;
 };
 
 function blobCid(blob: BlobRef | undefined): string | null {
@@ -57,6 +72,85 @@ function photoFromRecord(value: Record<string, unknown>): BlobRef | undefined {
   return embed?.images?.[0]?.image;
 }
 
+function recordTime(record: SpaceRecord): string {
+  return typeof record.value.createdAt === "string"
+    ? record.value.createdAt
+    : record.createdAt;
+}
+
+async function commentsBySubject(
+  records: SpaceRecord[],
+  authors: Map<string, string>,
+): Promise<Map<string, MomentComment[]>> {
+  const grouped = new Map<string, MomentComment[]>();
+  for (const record of records) {
+    const value = record.value ?? {};
+    const subject = typeof value.subject === "string" ? value.subject : "";
+    const text = typeof value.text === "string" ? value.text.trim() : "";
+    if (!subject || !text) continue;
+    const createdAt = recordTime(record);
+    const comments = grouped.get(subject) ?? [];
+    comments.push({
+      id: record.uri,
+      author: await authorName(record.repo, authors),
+      authorDid: record.repo,
+      text,
+      when: formatWhen(createdAt),
+      createdAt,
+    });
+    grouped.set(subject, comments);
+  }
+  for (const comments of grouped.values()) {
+    comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  return grouped;
+}
+
+function reactionsBySubject(
+  records: SpaceRecord[],
+  viewerDid: string,
+): Map<string, { reactions: MomentReaction[]; viewerReaction: string | null }> {
+  const latest = new Map<string, Map<string, { emoji: string; createdAt: string }>>();
+  for (const record of records) {
+    const value = record.value ?? {};
+    const subject = typeof value.subject === "string" ? value.subject : "";
+    const emoji = typeof value.emoji === "string" ? value.emoji.trim() : "";
+    if (!subject || !emoji) continue;
+    const byAuthor = latest.get(subject) ?? new Map();
+    const createdAt = recordTime(record);
+    const previous = byAuthor.get(record.repo);
+    if (!previous || previous.createdAt <= createdAt) {
+      byAuthor.set(record.repo, { emoji, createdAt });
+    }
+    latest.set(subject, byAuthor);
+  }
+
+  const grouped = new Map<
+    string,
+    { reactions: MomentReaction[]; viewerReaction: string | null }
+  >();
+  for (const [subject, byAuthor] of latest) {
+    const counts = new Map<string, { count: number; mine: boolean }>();
+    let viewerReaction: string | null = null;
+    for (const [did, reaction] of byAuthor) {
+      const current = counts.get(reaction.emoji) ?? { count: 0, mine: false };
+      current.count += 1;
+      if (did === viewerDid) {
+        current.mine = true;
+        viewerReaction = reaction.emoji;
+      }
+      counts.set(reaction.emoji, current);
+    }
+    grouped.set(subject, {
+      reactions: [...counts.entries()]
+        .map(([emoji, item]) => ({ emoji, count: item.count, mine: item.mine }))
+        .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji)),
+      viewerReaction,
+    });
+  }
+  return grouped;
+}
+
 async function momentsFromGroup(
   session: MemberSession,
   group: FamilyGroup,
@@ -77,7 +171,9 @@ async function momentsFromGroup(
   }
 
   const blockers: string[] = [...ensured.blockers];
-  let records;
+  let records: SpaceRecord[];
+  let commentRecords: SpaceRecord[] = [];
+  let reactionRecords: SpaceRecord[] = [];
   try {
     records = [
       ...(await listSpaceRecords(
@@ -105,6 +201,29 @@ async function momentsFromGroup(
     };
   }
 
+  try {
+    commentRecords = await listSpaceRecords(
+      session,
+      ready.did,
+      ready.momentsSpace,
+      MOMENTS_COMMENT_COLLECTION,
+    );
+    reactionRecords = await listSpaceRecords(
+      session,
+      ready.did,
+      ready.momentsSpace,
+      MOMENTS_REACTION_COLLECTION,
+    );
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Could not read comments or reactions in ${ready.name}: ${error.message}`
+        : `Could not read comments or reactions in ${ready.name}.`,
+    );
+  }
+
+  const comments = await commentsBySubject(commentRecords, authors);
+  const reactions = reactionsBySubject(reactionRecords, session.did);
   const moments: Moment[] = [];
   for (const record of records) {
     const value = record.value ?? {};
@@ -113,6 +232,8 @@ async function momentsFromGroup(
       continue;
     }
     const cid = blobCid(photoFromRecord(value));
+    const createdAt = recordTime(record);
+    const attached = reactions.get(record.uri);
     moments.push({
       id: record.uri,
       groupDid: ready.did,
@@ -120,9 +241,7 @@ async function momentsFromGroup(
       author: await authorName(record.repo, authors),
       authorDid: record.repo,
       caption: captionFromRecord(value),
-      when: formatWhen(
-        typeof value.createdAt === "string" ? value.createdAt : record.createdAt,
-      ),
+      when: formatWhen(createdAt),
       photoUrl: cid
         ? photoUrl({
             groupDid: ready.did,
@@ -132,8 +251,10 @@ async function momentsFromGroup(
           })
         : null,
       photoLabel: captionFromRecord(value),
-      createdAt:
-        typeof value.createdAt === "string" ? value.createdAt : record.createdAt,
+      createdAt,
+      comments: comments.get(record.uri) ?? [],
+      reactions: attached?.reactions ?? [],
+      viewerReaction: attached?.viewerReaction ?? null,
     });
   }
   return { moments, blockers };

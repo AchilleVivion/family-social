@@ -2,6 +2,17 @@ type DidDocument = {
   alsoKnownAs?: string[];
 };
 
+export async function resolveDidForHandle(
+  handle: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  const url = `https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`;
+  const response = await fetchImpl(url, { headers: { accept: "application/json" } });
+  if (!response.ok) return null;
+  const data = (await response.json()) as { did?: string };
+  return data.did?.startsWith("did:") ? data.did : null;
+}
+
 export async function resolveHandleForDid(
   did: string,
   fetchImpl: typeof fetch = fetch,

@@ -2,6 +2,9 @@ export const MOMENTS_SPACE_TYPE = "social.grain.group.pool";
 export const MOMENTS_SPACE_KEY = "self";
 export const MOMENTS_PHOTO_COLLECTION = "social.grain.photo";
 export const MOMENTS_POST_COLLECTION = "app.bsky.feed.post";
+export const MOMENTS_COMMENT_COLLECTION = "social.grain.comment";
+/** Grain pool has comments and favourites, but no emoji reaction record. */
+export const MOMENTS_REACTION_COLLECTION = "social.familysocial.moment.reaction";
 
 export const MESSENGER_SPACE_TYPE = "social.kinspaces.community";
 export const MESSENGER_SPACE_KEY = "chat";
@@ -15,8 +18,10 @@ export const INBOX_SPACE_KEY = "self";
 export const INVITE_COLLECTION = "org.atgrp.invite";
 export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
 export const MEMBERS_SPACE_KEY = "self";
+export const MEMBERSHIP_COLLECTION = "org.atgrp.membership";
 export const ROLE_COLLECTION = "org.atgrp.role";
 export const MEMBER_ROLE = "member";
+export const ADMIN_ROLE = "admin";
 export const SPACE_CREATE_PERMISSION = "space:*?manage=create";
 
 export const HOME_VIEW_ID = "home";

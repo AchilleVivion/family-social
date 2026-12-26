@@ -80,6 +80,15 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
             did: "did:plc:chichou2",
           },
         ],
+        invites: [
+          {
+            groupDid: "did:plc:invitegroup",
+            handle: "cousins.family-social-group-host.fly.dev",
+            name: "Cousins",
+            message: "FamilySocial group invite",
+            createdAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
         canCreateGroup: false,
         inviteCodeRequired: true,
         blockers: [],
@@ -108,9 +117,22 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
               authorDid: "did:plc:jp2dmvbgy725j7d5bxuz5ne2",
               caption: "Sunday roast is on.",
               when: "Today",
-              photoUrl: null,
+              photoUrl:
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
               photoLabel: "Sunday roast is on.",
               createdAt: "2026-12-25T12:00:00.000Z",
+              comments: [
+                {
+                  id: "c-family",
+                  author: "Priya",
+                  authorDid: "did:plc:priya",
+                  text: "Save me a plate.",
+                  when: "Today",
+                  createdAt: "2026-12-25T12:10:00.000Z",
+                },
+              ],
+              reactions: [{ emoji: "❤️", count: 1, mine: false }],
+              viewerReaction: null,
             },
           ]
         : [
@@ -125,12 +147,49 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
               photoUrl: null,
               photoLabel: "Home feed moment",
               createdAt: "2026-12-25T13:00:00.000Z",
+              comments: [],
+              reactions: [],
+              viewerReaction: null,
             },
           ];
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ moments, blockers: [] }),
+    });
+  });
+  await page.route("**/api/family/members**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        viewerCanInvite: true,
+        members: [
+          { did: "did:plc:testfamily", handle: "alex.bsky.social", isAdmin: true },
+          { did: "did:plc:them", handle: "them.bsky.social", isAdmin: false },
+        ],
+      }),
+    });
+  });
+  await page.route("**/api/family/invite", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+  await page.route("**/api/family/comment", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+  await page.route("**/api/family/reaction", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
     });
   });
   await page.route("**/api/family/messages**", async (route) => {
