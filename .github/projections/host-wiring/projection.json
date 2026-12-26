@@ -1,0 +1,52 @@
+{
+  "id": "host-wiring",
+  "title": "Vercel, Fly, OAuth, and PDSes",
+  "extractor": {
+    "sources": [
+      ".github/projections/host-wiring/extract.mjs"
+    ],
+    "access": "files",
+    "command": [
+      "node",
+      ".github/projections/host-wiring/extract.mjs"
+    ]
+  },
+  "renderer": {
+    "sources": [
+      ".github/projections/host-wiring/renderer/src",
+      ".github/projections/host-wiring/renderer/package.json",
+      ".github/projections/host-wiring/renderer/renderer.json",
+      ".github/projections/host-wiring/renderer/vite.config.ts",
+      ".github/projections/host-wiring/renderer/tsconfig.json"
+    ],
+    "source": ".github/projections/host-wiring/renderer"
+  },
+  "execution": {
+    "determinism": "pure",
+    "scope": [
+      "deploy/group-host",
+      "apps/web/lib/config.ts",
+      "apps/web/lib/atproto/oauth.ts",
+      "apps/web/lib/family/host.ts",
+      "apps/web/app/api/auth",
+      "apps/web/app/oauth-client-metadata.json",
+      "apps/web/app/.well-known",
+      ".env.example",
+      "apps/web/.env.example",
+      ".github/workflows/ci.yml",
+      "apps/web"
+    ]
+  },
+  "relevance": [
+    "deploy/group-host/**",
+    "apps/web/lib/config.ts",
+    "apps/web/lib/atproto/**",
+    "apps/web/lib/family/host.ts",
+    "apps/web/app/api/auth/**",
+    "apps/web/app/oauth-client-metadata.json/**",
+    "apps/web/app/.well-known/**",
+    ".env.example",
+    "apps/web/.env.example",
+    ".github/workflows/ci.yml"
+  ]
+}

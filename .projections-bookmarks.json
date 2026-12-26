@@ -1,0 +1,62 @@
+{
+  "format": "projections.bookmarks",
+  "version": 0,
+  "bookmarks": [
+    {
+      "id": "workspace-dependencies-pr-4",
+      "title": "#4 Add ATProto OAuth login with encrypted cookie sessions",
+      "projectionId": "workspace-dependencies",
+      "before": "842ab0ef8f65cf0f9db5432478c31f1f09fc647f",
+      "after": "46de848cd59bc063ec7683cd1633e7c94d894d63"
+    },
+    {
+      "id": "workspace-dependencies-pr-1",
+      "title": "#1 Add portfolio-style GitHub Actions CI/CD",
+      "projectionId": "workspace-dependencies",
+      "before": "9d77876b29a2b516c4f60c9518cd3e8bb85ea973",
+      "after": "e8e12ff01e9cb0c4d0e69871bfc015e0633cb64b"
+    },
+    {
+      "id": "github-actions-jobs-ci-pr-2",
+      "title": "#2 Record live staging group-host image with console and Caddy",
+      "projectionId": "github-actions-jobs-ci",
+      "before": "e8e12ff01e9cb0c4d0e69871bfc015e0633cb64b",
+      "after": "51286ce3af6d9ff5b4606bd4aff2bcfce03d82c2"
+    },
+    {
+      "id": "github-actions-jobs-ci-pr-1",
+      "title": "#1 Add portfolio-style GitHub Actions CI/CD",
+      "projectionId": "github-actions-jobs-ci",
+      "before": "9d77876b29a2b516c4f60c9518cd3e8bb85ea973",
+      "after": "e8e12ff01e9cb0c4d0e69871bfc015e0633cb64b"
+    },
+    {
+      "id": "family-spaces-pr-7",
+      "title": "#7 Moments comments and reactions",
+      "projectionId": "family-spaces",
+      "before": "7a9edbe31d5f158ca3086e189088807528fdb1fa",
+      "after": "c6b4f764a7c44aa16d255daef91c14f880338c95"
+    },
+    {
+      "id": "space-writes-pr-7",
+      "title": "#7 Comment and reaction writes on the member PDS",
+      "projectionId": "space-writes",
+      "before": "7a9edbe31d5f158ca3086e189088807528fdb1fa",
+      "after": "c6b4f764a7c44aa16d255daef91c14f880338c95"
+    },
+    {
+      "id": "space-writes-pr-6",
+      "title": "#6 Live messenger inbox from Spaces",
+      "projectionId": "space-writes",
+      "before": "7a9edbe31d5f158ca3086e189088807528fdb1fa",
+      "after": "080adcb43b37f5f4ffe1de71c15f65d347193334"
+    },
+    {
+      "id": "host-wiring-pr-4",
+      "title": "#4 ATProto OAuth login",
+      "projectionId": "host-wiring",
+      "before": "842ab0ef8f65cf0f9db5432478c31f1f09fc647f",
+      "after": "46de848cd59bc063ec7683cd1633e7c94d894d63"
+    }
+  ]
+}
