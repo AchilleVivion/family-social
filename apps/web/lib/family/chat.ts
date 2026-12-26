@@ -1,5 +1,4 @@
 import type { MemberSession } from "@/lib/atproto/session";
-import { pdsJson } from "@/lib/atproto/session";
 import { authorName } from "./authors";
 import { ensureContactChat } from "./contacts";
 import {
@@ -35,40 +34,9 @@ export function conversationsFromGroups(groups: FamilyGroup[]): Conversation[] {
       name: group.name,
       handle: group.handle,
       groupDid: group.did,
+      avatarUrl: group.avatarUrl,
+      viewerIsAdmin: group.viewerIsAdmin,
     }));
-}
-
-export async function listContacts(
-  session: MemberSession,
-): Promise<{ conversations: Conversation[]; blockers: string[] }> {
-  const conversations: Conversation[] = [];
-  const blockers: string[] = [];
-
-  try {
-    const follows = await pdsJson<{
-      follows?: { did: string; handle: string; displayName?: string }[];
-    }>(
-      session,
-      `/xrpc/app.bsky.graph.getFollows?actor=${encodeURIComponent(session.did)}&limit=100`,
-    );
-    for (const follow of follows.follows ?? []) {
-      conversations.push({
-        id: contactChatId(follow.did),
-        kind: "contact",
-        name: follow.displayName || follow.handle,
-        handle: follow.handle,
-        did: follow.did,
-      });
-    }
-  } catch (error) {
-    blockers.push(
-      error instanceof Error
-        ? `Contacts from follows are unavailable: ${error.message}`
-        : "Contacts from follows are unavailable.",
-    );
-  }
-
-  return { conversations, blockers };
 }
 
 async function loadGroupThread(

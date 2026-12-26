@@ -5,7 +5,9 @@ import {
   getGroupAuth,
   groupSpaceProcedure,
   groupSpaceQuery,
+  groupUploadBlob,
   hostBlob,
+  hostGroupImage,
   hostProcedure,
   hostQuery,
   requireGroupHostUrl,
@@ -236,5 +238,53 @@ describe("group host client", () => {
     expect(dpopClaims(readInit).ath).toBe(
       createHash("sha256").update("group-token").digest("base64url"),
     );
+  });
+
+  it("reads a group image from the host", async () => {
+    process.env.NEXT_PUBLIC_GROUP_HOST_URL =
+      "https://family-social-group-host.fly.dev";
+    const fetchMock = vi.fn().mockResolvedValue(new Response("img", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await hostGroupImage("did:plc:abc", "bafy");
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://family-social-group-host.fly.dev/img/did%3Aplc%3Aabc/bafy",
+      expect.objectContaining({ headers: { accept: "image/*" } }),
+    );
+  });
+
+  it("uploads a group blob with the group token", async () => {
+    process.env.NEXT_PUBLIC_GROUP_HOST_URL =
+      "https://family-social-group-host.fly.dev";
+    const key = await JoseKey.generate(["ES256"], "host-dpop");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              did: "did:plc:abc",
+              accessJwt: "group-token",
+              pds: "https://family-social-group-host.fly.dev/",
+              collections: ["org.atgrp.about"],
+              expiresAt: "2026-12-25T20:00:00.000Z",
+            }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ blob: { ref: { $link: "bafy" } } }), { status: 200 }),
+        ),
+    );
+    await expect(
+      groupUploadBlob(
+        { did: "did:plc:me", dpopJwk: key.privateJwk } as never,
+        "did:plc:abc",
+        "at:space/did:plc:abc/org.atgrp.meta/self",
+        Buffer.from("img"),
+        "image/png",
+      ),
+    ).resolves.toEqual({ ref: { $link: "bafy" } });
   });
 });

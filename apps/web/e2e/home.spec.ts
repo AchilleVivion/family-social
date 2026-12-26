@@ -89,8 +89,37 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
             createdAt: "2026-12-26T10:00:00.000Z",
           },
         ],
+        contactRequests: [],
         canCreateGroup: false,
         inviteCodeRequired: true,
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/notifications", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        invites: [
+          {
+            groupDid: "did:plc:invitegroup",
+            handle: "cousins.family-social-group-host.fly.dev",
+            name: "Cousins",
+            message: "FamilySocial group invite",
+            createdAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
+        contactRequests: [],
+        notices: [
+          {
+            id: "invite:did:plc:invitegroup",
+            kind: "invite",
+            title: "Cousins",
+            preview: "FamilySocial group invite",
+            createdAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
         blockers: [],
       }),
     });
@@ -299,7 +328,7 @@ function feedGroups(page: Page) {
 }
 
 function messenger(page: Page) {
-  return page.getByRole("complementary", { name: "Messenger" });
+  return page.getByRole("complementary", { name: "Messages" });
 }
 
 async function openChat(page: Page, name: RegExp) {
@@ -324,7 +353,7 @@ test("signed-out visitors see the Atmosphere login screen", async ({ page }) => 
   await expect(page.getByRole("complementary", { name: "Menu and groups" })).toHaveCount(0);
 });
 
-test("desktop shows three panels and a messenger list", async ({ page }) => {
+test("desktop shows three panels and a messages list", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -343,7 +372,7 @@ test("desktop shows three panels and a messenger list", async ({ page }) => {
   await expect(page.getByTestId("chat-list").getByRole("button", { name: /testchichou2/ })).toBeVisible();
 });
 
-test("switching Famileo groups updates only the feed", async ({ page }) => {
+test("switching Moments groups updates only the feed", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -356,7 +385,7 @@ test("switching Famileo groups updates only the feed", async ({ page }) => {
   await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
 });
 
-test("messenger chats change independently of the feed", async ({ page }) => {
+test("messages chats change independently of the feed", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -393,7 +422,7 @@ test("menu items open profile and settings", async ({ page }) => {
   await expect(page.getByText("Home feed moment")).toBeVisible();
 });
 
-test("messenger composer sends through the family API", async ({ page }) => {
+test("messages composer sends through the family API", async ({ page }) => {
   const mock = await mockSignedIn(page);
   mock.sendDelayMs = 800;
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -494,7 +523,7 @@ test("phone switching conversations hides the previous feed immediately", async 
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
   await page.getByRole("button", { name: "Back to chats" }).click();
   await page.getByTestId("chat-list").getByRole("button", { name: /Priya/ }).click();
-  await expect(page.getByRole("complementary", { name: "Messenger" }).getByRole("heading", { name: "Priya" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Messages" }).getByRole("heading", { name: "Priya" })).toBeVisible();
   await expect(page.getByTestId("message-loading")).toBeVisible();
   await expect(page.getByText("Cousins chat: movie night at mine?")).toHaveCount(0);
   await expect(page.getByText("Can you send the picnic photos?")).toBeVisible();
@@ -531,7 +560,7 @@ test("phone toast and unread count appear for a message in another chat", async 
   await expect(page.getByTestId("unread-contact:did:plc:priya")).toHaveText("1");
 });
 
-test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ page }) => {
+test("phone layout uses bottom tabs and a list-to-thread messages pane", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -543,7 +572,8 @@ test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ pa
   await page.getByRole("button", { name: "Groups" }).click();
   await expect(feedGroups(page).getByRole("button", { name: /The Family/ })).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Groups" }).click();
   await feedGroups(page).getByRole("button", { name: /The Family/ }).click();
   await expect(page.getByText("Sunday roast is on.")).toBeVisible();
 
@@ -565,7 +595,7 @@ test("phone layout uses bottom tabs and a list-to-thread messenger", async ({ pa
   await expect(page.getByRole("heading", { name: "Messages" })).toBeVisible();
 });
 
-test("portrait tablet messenger opens a chat over the list", async ({ page }) => {
+test("portrait tablet messages opens a chat over the list", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/");

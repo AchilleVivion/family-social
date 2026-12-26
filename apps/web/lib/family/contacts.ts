@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { MemberSession } from "@/lib/atproto/session";
 import { resolveHandleForDid } from "@/lib/atproto/identity";
+
 import { HostError, hostProcedure, requireGroupHostUrl, resolveHostHandle } from "./host";
 import {
   contactChatDescription,
@@ -13,7 +14,6 @@ import {
   ensureGroupSpaces,
   ensureOwnInbox,
   inviteToGroup,
-  listActorInvites,
   listMembers,
   loadFamilyGroup,
   loadMembershipGroups,
@@ -221,20 +221,6 @@ export async function redeemContactInvites(session: MemberSession): Promise<void
     await ensureOwnInbox(session);
   } catch {
     // Listing host invites does not require a successful inbox create.
-  }
-  try {
-    const invites = await listActorInvites(session);
-    for (const invite of invites) {
-      const label = invite.handle.split(".")[0] ?? "";
-      if (!label.startsWith("dm-")) continue;
-      try {
-        await requestJoinGroup(session, invite.did);
-      } catch {
-        // A stale invite stays pending until the other person invites again.
-      }
-    }
-  } catch {
-    // Bootstrap still works when invites cannot be listed.
   }
 }
 

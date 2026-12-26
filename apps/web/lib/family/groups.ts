@@ -6,6 +6,7 @@ import {
   hostQuery,
   groupSpaceProcedure,
   groupSpaceQuery,
+  groupUploadBlob,
 } from "./host";
 import {
   ADMIN_ROLE,
@@ -13,7 +14,10 @@ import {
   INBOX_SPACE_TYPE,
   INVITE_COLLECTION,
   MEMBER_ROLE,
+  ABOUT_COLLECTION,
   MEMBERSHIP_COLLECTION,
+  META_SPACE_KEY,
+  META_SPACE_TYPE,
   ROLE_COLLECTION,
   SPACE_CREATE_PERMISSION,
   isContactChatDescription,
@@ -26,6 +30,7 @@ import {
   inboxSpaceUri,
   membersSpaceUri,
   messengerSpaceUri,
+  metaSpaceUri,
   momentsSpaceUri,
 } from "./lexicons";
 import { memberSpacePolicy } from "./policy";
@@ -53,6 +58,8 @@ type GroupDetailed = {
   group: GroupViewBasic & {
     description?: string;
     memberCount?: number;
+    avatar?: string;
+    meta?: string;
     viewer?: ViewerState;
   };
   spaces?: SpaceView[];
@@ -136,6 +143,7 @@ export async function loadFamilyGroup(
     MESSENGER_SPACE_TYPE,
     MESSENGER_SPACE_KEY,
   );
+  const avatarCid = details.group.avatar?.trim() || "";
   const viewer = details.viewer ?? details.group.viewer;
   const roles = new Set(
     (viewer?.roles ?? []).map((item) => item.role).filter(Boolean),
@@ -150,6 +158,9 @@ export async function loadFamilyGroup(
     kind: classifyGroup({ description, momentsSpace, messengerSpace }),
     momentsSpace,
     messengerSpace,
+    avatarUrl: avatarCid
+      ? `/api/family/avatar?group=${encodeURIComponent(basic.did)}&cid=${encodeURIComponent(avatarCid)}`
+      : null,
     viewerIsAdmin: roles.has(ADMIN_ROLE) || actions.includes("group.configure"),
     viewerCanInvite:
       roles.has(ADMIN_ROLE) ||
@@ -354,7 +365,7 @@ export async function createFamilyGroup(
   const description =
     input.kind === "messenger-only"
       ? MESSENGER_ONLY_MARKER
-      : `Famileo group for ${input.displayName}`;
+      : `Moments group for ${input.displayName}`;
 
   const created = await createGroupWithGeneratedHandle(session, {
     displayName: input.displayName,
@@ -659,4 +670,77 @@ export async function listActorInvites(session: MemberSession): Promise<ActorInv
       };
     })
     .filter((invite): invite is ActorInvite => Boolean(invite));
+}
+
+function metaSpaceFor(details: GroupDetailed, groupDid: string): string {
+  return (
+    details.group.meta ||
+    spaceOfType(details.spaces, META_SPACE_TYPE, META_SPACE_KEY) ||
+    metaSpaceUri(groupDid)
+  );
+}
+
+export async function updateGroupAbout(
+  session: MemberSession,
+  groupDid: string,
+  input: {
+    displayName: string;
+    avatar?: { bytes: Buffer; mimeType: string } | null;
+  },
+): Promise<void> {
+  const details = await getGroupDetails(session, groupDid);
+  const space = metaSpaceFor(details, groupDid);
+  const displayName = input.displayName.trim();
+  if (!displayName) throw new Error("Enter a conversation name.");
+  let avatar: unknown = undefined;
+  if (input.avatar) {
+    if (input.avatar.bytes.length > 2_000_000) {
+      throw new Error("Group icons must be 2 MB or smaller.");
+    }
+    avatar = await groupUploadBlob(
+      session,
+      groupDid,
+      space,
+      input.avatar.bytes,
+      input.avatar.mimeType,
+    );
+  } else {
+    try {
+      const current = await groupSpaceQuery<{ value?: Record<string, unknown> }>(
+        session,
+        groupDid,
+        space,
+        "com.atproto.space.getRecord",
+        {
+          space,
+          repo: groupDid,
+          collection: ABOUT_COLLECTION,
+          rkey: "self",
+        },
+      );
+      avatar = current.value?.avatar;
+    } catch {
+      avatar = undefined;
+    }
+  }
+  const record: Record<string, unknown> = {
+    $type: ABOUT_COLLECTION,
+    displayName,
+    description: details.group.description ?? "",
+  };
+  if (avatar) record.avatar = avatar;
+  await groupSpaceProcedure(session, groupDid, space, "com.atproto.space.putRecord", {
+    space,
+    repo: groupDid,
+    collection: ABOUT_COLLECTION,
+    rkey: "self",
+    record,
+  });
+}
+
+export async function deleteFamilyGroup(
+  session: MemberSession,
+  groupDid: string,
+): Promise<void> {
+  await hostProcedure(session, "org.atgrp.internal.deleteGroup", { group: groupDid });
 }

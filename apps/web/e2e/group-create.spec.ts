@@ -61,10 +61,30 @@ async function mockSignedIn(
           },
         ],
         invites: [],
+        contactRequests: [],
         canCreateGroup: false,
         inviteCodeRequired: mock.inviteCodeRequired,
         blockers: [],
       }),
+    });
+  });
+  await page.route("**/api/family/notifications", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        invites: [],
+        contactRequests: [],
+        notices: [],
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/contacts", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ did: "did:plc:newcontact", blockers: [] }),
     });
   });
   await page.route("**/api/family/feed**", async (route) => {
@@ -165,8 +185,8 @@ test("desktop menu drops Moments and the create-group section", async ({ page })
   await expect(page.getByLabel("Address")).toHaveCount(0);
   await expect(menu(page).getByRole("button", { name: "Create a moments group" })).toBeVisible();
   await expect(
-    page.getByRole("complementary", { name: "Messenger" }).getByRole("button", {
-      name: "Create a messenger group",
+    page.getByRole("complementary", { name: "Messages" }).getByRole("button", {
+      name: "Create a messages group",
     }),
   ).toBeVisible();
 });
@@ -186,16 +206,16 @@ test("the moments plus opens a create modal without an address field", async ({ 
   await expect(dialog).toBeHidden();
 });
 
-test("the chats plus opens a messenger create modal", async ({ page }) => {
+test("the chats plus opens a messages create modal", async ({ page }) => {
   await mockSignedIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
   await page
-    .getByRole("complementary", { name: "Messenger" })
-    .getByRole("button", { name: "Create a messenger group" })
+    .getByRole("complementary", { name: "Messages" })
+    .getByRole("button", { name: "Create a messages group" })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Create a messenger group" });
+  const dialog = page.getByRole("dialog", { name: "Create a messages group" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Name")).toBeVisible();
   await expect(dialog.getByLabel("Address")).toHaveCount(0);
@@ -225,10 +245,10 @@ test("a failed create stays visible in the modal", async ({ page }) => {
   await page.goto("/");
 
   await page
-    .getByRole("complementary", { name: "Messenger" })
-    .getByRole("button", { name: "Create a messenger group" })
+    .getByRole("complementary", { name: "Messages" })
+    .getByRole("button", { name: "Create a messages group" })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Create a messenger group" });
+  const dialog = page.getByRole("dialog", { name: "Create a messages group" });
   await dialog.getByLabel("Name").fill("Weekend chat");
   await dialog.getByRole("button", { name: "Create group" }).click();
   await expect(dialog.getByTestId("create-group-error")).toHaveText("founders only");
@@ -265,8 +285,8 @@ test("phone group and chat lists keep the same plus actions", async ({ page }) =
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Messages" }).click();
-  await page.getByRole("button", { name: "Create a messenger group" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create a messenger group" });
+  await page.getByRole("button", { name: "Create a messages group" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a messages group" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Name")).toBeVisible();
   await expect(dialog.getByLabel("Address")).toHaveCount(0);

@@ -38,8 +38,10 @@ import {
   inviteMemberToGroup,
   isSingleEmoji,
   listGroupMembersForViewer,
+  listContactRequests,
   listPendingInvites,
   reactToMoment,
+  requestContactByHandle,
   removeMemberFromGroup,
   reactionRecordKey,
 } from "./interactions";
@@ -248,6 +250,17 @@ describe("moment interactions", () => {
     await expect(listPendingInvites(session())).resolves.toEqual([
       expect.objectContaining({ groupDid: FAMILY, name: "The Family" }),
     ]);
+  });
+
+  it("lists contact-chat invites separately", async () => {
+    await expect(listContactRequests(session())).resolves.toEqual([
+      expect.objectContaining({ groupDid: "did:plc:contact" }),
+    ]);
+  });
+
+  it("refuses a contact request to yourself", async () => {
+    vi.mocked(resolveDidForHandle).mockResolvedValue(ADMIN);
+    await expect(requestContactByHandle(session(), "me.bsky.social")).rejects.toThrow(/yourself/);
   });
 
   it("accepts a waiting invite with requestJoin", async () => {

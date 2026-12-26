@@ -90,6 +90,43 @@ export async function hostProcedure<T>(
   return readJson<T>(response);
 }
 
+export async function hostGroupImage(did: string, cid: string): Promise<Response> {
+  const host = requireGroupHostUrl();
+  return fetch(`${host}/img/${encodeURIComponent(did)}/${encodeURIComponent(cid)}`, {
+    headers: { accept: "image/*" },
+  });
+}
+
+export async function groupUploadBlob(
+  session: MemberSession,
+  group: string,
+  space: string,
+  bytes: Buffer,
+  mimeType: string,
+): Promise<unknown> {
+  const auth = await getGroupAuth(session, group, space);
+  const url = `${auth.pds.replace(/\/+$/, "")}/xrpc/com.atproto.repo.uploadBlob`;
+  const response = await fetchWithDpop({
+    dpopJwk: session.dpopJwk,
+    url,
+    accessToken: auth.accessJwt,
+    scheme: "DPoP",
+    init: {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": mimeType,
+      },
+      body: new Uint8Array(bytes),
+    },
+  });
+  const data = await readJson<{ blob?: unknown }>(response);
+  if (!data.blob) {
+    throw new HostError(500, "BlobMissing", "The group host did not return an uploaded image.");
+  }
+  return data.blob;
+}
+
 export async function hostBlob(
   session: MemberSession,
   params: Record<string, string>,

@@ -325,7 +325,7 @@ describe("contact Spaces", () => {
     expect(contacts[0]?.did).toBe(OTHER);
   });
 
-  it("redeems waiting contact invites and creates an inbox", async () => {
+  it("creates an inbox without auto-accepting contact invites", async () => {
     vi.mocked(hostQuery).mockResolvedValue({
       invites: [
         {
@@ -344,7 +344,7 @@ describe("contact Spaces", () => {
     });
     vi.mocked(hostProcedure).mockResolvedValue({ status: "admitted" });
     await redeemContactInvites(session());
-    expect(hostProcedure).toHaveBeenCalledTimes(1);
+    expect(hostProcedure).not.toHaveBeenCalled();
     await expect(listActorInvites(session())).resolves.toHaveLength(2);
 
     vi.mocked(pdsJson).mockRejectedValue(new Error("SpaceAlreadyExists"));

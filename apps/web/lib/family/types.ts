@@ -13,6 +13,7 @@ export type FamilyGroup = {
   kind: GroupKind;
   momentsSpace: string | null;
   messengerSpace: string | null;
+  avatarUrl?: string | null;
   viewerIsAdmin?: boolean;
   viewerCanInvite?: boolean;
 };
@@ -31,6 +32,21 @@ export type FamilyInvite = {
   createdAt: string;
 };
 
+export type ContactRequest = {
+  groupDid: string;
+  handle: string;
+  name: string;
+  did?: string;
+  message: string;
+  createdAt: string;
+};
+
+export type ConversationPref = {
+  chatId: string;
+  name?: string;
+  icon?: string;
+};
+
 export type Conversation = {
   id: string;
   kind: ChatKind;
@@ -38,6 +54,10 @@ export type Conversation = {
   handle?: string;
   did?: string;
   groupDid?: string;
+  icon?: string;
+  avatarUrl?: string | null;
+  lastMessageAt?: string;
+  viewerIsAdmin?: boolean;
 };
 
 export type MomentComment = {
@@ -108,8 +128,24 @@ export type FamilyBootstrap = {
   groups: FamilyGroup[];
   conversations: Conversation[];
   invites: FamilyInvite[];
+  contactRequests: ContactRequest[];
   canCreateGroup: boolean;
   inviteCodeRequired: boolean;
+  blockers: string[];
+};
+
+export type NoticeItem = {
+  id: string;
+  kind: "invite" | "contact-request" | "moment";
+  title: string;
+  preview: string;
+  createdAt: string;
+};
+
+export type NotificationsResponse = {
+  invites: FamilyInvite[];
+  contactRequests: ContactRequest[];
+  notices: NoticeItem[];
   blockers: string[];
 };
 

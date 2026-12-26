@@ -31,7 +31,6 @@ import { getServiceAuthToken, pdsJson } from "@/lib/atproto/session";
 import { HostError, groupSpaceProcedure, hostProcedure, hostQuery } from "./host";
 import { loadBootstrap } from "./bootstrap";
 import {
-  listContacts,
   listFamilyMembersAsContacts,
   loadThread,
   sendChatMessage,
@@ -147,7 +146,6 @@ describe("coverage gaps for family data", () => {
     const data = await loadBootstrap(session("atproto transition:generic"));
     expect(data.inviteCodeRequired).toBe(true);
     expect(data.blockers.join(" ")).toMatch(/create groups/);
-    expect(data.blockers.join(" ")).toMatch(/Contacts from follows/);
   });
 
   it("records invite listing failures during bootstrap", async () => {
@@ -161,18 +159,6 @@ describe("coverage gaps for family data", () => {
     });
     const data = await loadBootstrap(session());
     expect(data.blockers.join(" ")).toMatch(/invites down/);
-  });
-
-  it("covers contact list fallbacks", async () => {
-    vi.mocked(pdsJson).mockResolvedValueOnce({
-      follows: [{ did: "did:plc:them", handle: "them.bsky.social" }],
-    });
-    const listed = await listContacts(session());
-    expect(listed.conversations[0]?.name).toBe("them.bsky.social");
-
-    vi.mocked(pdsJson).mockRejectedValueOnce("nope");
-    const failed = await listContacts(session());
-    expect(failed.blockers[0]).toMatch(/Contacts from follows/);
   });
 
   it("rejects an unknown chat when sending", async () => {
@@ -294,9 +280,9 @@ describe("coverage gaps for family data", () => {
 
     mockGroup({ description: "FamilySocial messenger-only group", moments: false });
     await expect(loadFeed(session(), FAMILY)).resolves.toMatchObject({
-      blockers: ["That Famileo group is not in your membership list."],
+      blockers: ["That Moments group is not in your membership list."],
     });
-    await expect(shareMoment(session(), FAMILY, "nope")).rejects.toThrow(/Famileo/);
+    await expect(shareMoment(session(), FAMILY, "nope")).rejects.toThrow(/Moments/);
 
     mockGroup({ moments: false, messenger: false });
     vi.mocked(groupSpaceProcedure).mockRejectedValue(new Error("Forbidden"));

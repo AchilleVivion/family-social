@@ -274,7 +274,7 @@ export async function loadFeed(
     if (!group) {
       return {
         moments: [],
-        blockers: ["That Famileo group is not in your membership list."],
+        blockers: ["That Moments group is not in your membership list."],
       };
     }
     const loaded = await momentsFromGroup(session, group, authors);
@@ -305,7 +305,7 @@ export async function shareMoment(
   const groups = await loadMembershipGroups(session);
   const group = groups.find((item) => item.did === groupDid);
   if (!group || group.kind !== "famileo") {
-    throw new Error("Moments can only be shared in a Famileo group you belong to.");
+    throw new Error("Moments can only be shared in a Moments group you belong to.");
   }
   const ensured = await ensureGroupSpaces(session, group);
   const ready = ensured.group;

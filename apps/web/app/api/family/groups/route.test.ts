@@ -9,6 +9,9 @@ vi.mock("@/lib/atproto/session", async () => {
 vi.mock("@/lib/family/groups", () => ({
   createFamilyGroup: vi.fn(),
 }));
+vi.mock("@/lib/family/conversations", () => ({
+  removeGroupAsAdmin: vi.fn(),
+}));
 vi.mock("@/lib/family/host", async () => {
   const actual = await vi.importActual<typeof import("@/lib/family/host")>(
     "@/lib/family/host",
@@ -20,8 +23,9 @@ vi.mock("@/lib/family/host", async () => {
 });
 
 import { requireMemberSession } from "@/lib/atproto/session";
+import { removeGroupAsAdmin } from "@/lib/family/conversations";
 import { createFamilyGroup } from "@/lib/family/groups";
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 describe("POST /api/family/groups", () => {
   beforeEach(() => {
@@ -116,5 +120,40 @@ describe("POST /api/family/groups", () => {
       }),
     );
     expect(response.status).toBe(200);
+  });
+});
+
+describe("DELETE /api/family/groups", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requireMemberSession).mockResolvedValue({ did: "did:plc:me" } as never);
+  });
+
+  it("requires a group DID", async () => {
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/groups", { method: "DELETE" }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("removes a group for an administrator", async () => {
+    vi.mocked(removeGroupAsAdmin).mockResolvedValue();
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/groups?group=did:plc:family", {
+        method: "DELETE",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(removeGroupAsAdmin).toHaveBeenCalled();
+  });
+
+  it("returns an error when removal fails", async () => {
+    vi.mocked(removeGroupAsAdmin).mockRejectedValue(new Error("host refused"));
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/groups?group=did:plc:family", {
+        method: "DELETE",
+      }),
+    );
+    expect(response.status).toBe(500);
   });
 });

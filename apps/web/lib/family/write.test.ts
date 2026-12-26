@@ -36,7 +36,7 @@ import {
   groupSpaceQuery,
 } from "./host";
 import { shareMoment } from "./feed";
-import { listContacts, loadThread, sendChatMessage } from "./chat";
+import { loadThread, sendChatMessage } from "./chat";
 import { ensureGroupSpaces, createFamilyGroup } from "./groups";
 import { loadFeed } from "./feed";
 
@@ -156,14 +156,6 @@ describe("sharing and chat writes", () => {
   it("sends a group chat message", async () => {
     await sendChatMessage(session(), `group:${FAMILY}`, "Dessert is mine");
     expect(pdsJson).toHaveBeenCalled();
-  });
-
-  it("lists follows as contacts", async () => {
-    vi.mocked(pdsJson).mockResolvedValueOnce({
-      follows: [{ did: "did:plc:follow", handle: "follow.bsky.social", displayName: "Follow" }],
-    });
-    const result = await listContacts(session());
-    expect(result.conversations.map((item) => item.name)).toEqual(["Follow"]);
   });
 
   it("includes caption posts in the feed", async () => {

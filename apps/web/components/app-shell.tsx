@@ -11,7 +11,9 @@ import {
   type SubmitEvent,
 } from "react";
 import { LoginScreen } from "@/components/login-screen";
+import { usePreferences } from "@/components/preferences";
 import {
+  ConversationSettingsModal,
   FeedPlaceholder,
   ListPlaceholder,
   MembersModal,
@@ -28,12 +30,14 @@ import { appendMomentComment, applyViewerReaction } from "@/lib/family/reaction-
 import {
   appendIncomingMessage,
   applyInboxSnapshot,
+  applyNoticeSnapshot,
   clearUnread,
   isStaleThreadResponse,
   markMessageStatus,
   mergeServerThread,
   optimisticMessage,
   rememberThread,
+  sortConversationsByLastMessage,
   threadNeedsLoad,
   visibleThread,
   type ThreadCache,
@@ -42,6 +46,7 @@ import {
 import { initialsFromName } from "@/lib/family/time";
 import type {
   ChatMessage,
+  ContactRequest,
   Conversation,
   FamilyBootstrap,
   FamilyGroup,
@@ -52,6 +57,8 @@ import type {
   InboxResponse,
   MenuId,
   Moment,
+  NoticeItem,
+  NotificationsResponse,
   ThreadResponse,
 } from "@/lib/family/types";
 
@@ -62,11 +69,10 @@ type SignedInProfile = {
 
 type PhonePane = "groups" | "moments" | "messages";
 
-const menuItems: { id: MenuId; label: string }[] = [
-  { id: "profile", label: "Profile" },
-  { id: "settings", label: "Settings" },
-  { id: "notifications", label: "Notifications" },
-];
+type ToastNotice = {
+  title: string;
+  preview: string;
+};
 
 function initialsAvatar(initials: string, tone = "warm") {
   return (
@@ -76,21 +82,21 @@ function initialsAvatar(initials: string, tone = "warm") {
   );
 }
 
-function conversationKindLabel(kind: Conversation["kind"]) {
-  if (kind === "famileo-group") return "Famileo group chat";
-  if (kind === "messenger-group") return "Messenger group";
-  return "Contact";
-}
-
-function phoneHeading(
-  pane: PhonePane,
-  chatOpen: boolean,
-  conversationName: string,
-  groupName: string,
-) {
-  if (pane === "messages") return chatOpen ? conversationName : "Messages";
-  if (pane === "groups") return "FamilySocial";
-  return groupName;
+function conversationAvatar(conversation: Conversation) {
+  if (conversation.icon) {
+    return (
+      <span className="avatar avatar-purple" aria-hidden="true">
+        {conversation.icon}
+      </span>
+    );
+  }
+  if (conversation.avatarUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="avatar avatar-photo" src={conversation.avatarUrl} alt="" />
+    );
+  }
+  return initialsAvatar(initialsFromName(conversation.name), "purple");
 }
 
 function paneClass(base: string, active: boolean, extra = "") {
@@ -106,6 +112,7 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 export function AppShell() {
+  const { t } = usePreferences();
   const [sessionStatus, setSessionStatus] = useState<"loading" | "in" | "out">(
     "loading",
   );
@@ -126,7 +133,11 @@ export function AppShell() {
     null,
   );
   const [unread, setUnread] = useState<UnreadCounts>({});
-  const [toast, setToast] = useState<InboxItem | null>(null);
+  const [inboxItems, setInboxItems] = useState<InboxItem[]>([]);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+  const [noticeCount, setNoticeCount] = useState(0);
+  const [notices, setNotices] = useState<NoticeItem[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const messageListRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -135,26 +146,48 @@ export function AppShell() {
   const chatOpenRef = useRef(false);
   const threadRequestRef = useRef(0);
   const inboxPrimedRef = useRef(false);
+  const noticesPrimedRef = useRef(false);
   const seenRef = useRef<Record<string, string>>({});
+  const seenNoticesRef = useRef<Record<string, true>>({});
   const unreadRef = useRef<UnreadCounts>({});
   const threadCacheRef = useRef<ThreadCache>({});
   const toastTimerRef = useRef<number | null>(null);
+  const menuIdRef = useRef<MenuId>("moments");
 
   const visible = visibleThread(threadCache, chatId, chatOpen);
   const thread = visible.messages;
   const threadBlockers = visible.blockers;
 
-  const famileoGroups = useMemo(
+  const momentsGroups = useMemo(
     () => (bootstrap?.groups ?? []).filter((group) => group.kind === "famileo"),
     [bootstrap],
   );
   const selectedGroup =
     groupId === HOME_VIEW_ID
       ? null
-      : famileoGroups.find((group) => group.did === groupId) ?? null;
-  const groupName = selectedGroup?.name ?? "Home";
+      : momentsGroups.find((group) => group.did === groupId) ?? null;
+  const groupName = selectedGroup?.name ?? t("home");
+  const lastByChat = useMemo(() => {
+    const next: Record<string, string> = {};
+    for (const item of inboxItems) next[item.chatId] = item.createdAt;
+    for (const [id, cached] of Object.entries(threadCache)) {
+      const latest = cached.messages.at(-1)?.createdAt;
+      if (latest && (!next[id] || latest > next[id])) next[id] = latest;
+    }
+    return next;
+  }, [inboxItems, threadCache]);
+  const conversations = useMemo(
+    () => sortConversationsByLastMessage(bootstrap?.conversations ?? [], lastByChat),
+    [bootstrap, lastByChat],
+  );
   const conversation =
-    bootstrap?.conversations.find((item) => item.id === chatId) ?? null;
+    conversations.find((item) => item.id === chatId) ??
+    bootstrap?.conversations.find((item) => item.id === chatId) ??
+    null;
+  const conversationGroup =
+    conversation?.groupDid
+      ? (bootstrap?.groups.find((group) => group.did === conversation.groupDid) ?? null)
+      : null;
 
   async function refreshBootstrap() {
     const data = await readJson<FamilyBootstrap>(await fetch("/api/family"));
@@ -180,13 +213,19 @@ export function AppShell() {
     setThreadCache(next);
   }
 
-  function showToast(item: InboxItem) {
-    setToast(item);
+  function showToast(notice: ToastNotice) {
+    setToast(notice);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
   }
 
-  function applyInbox(items: InboxItem[]) {
+  function applyInbox(items: InboxItem[] | undefined) {
+    if (!Array.isArray(items)) return;
+    setInboxItems((current) => {
+      const byChat = new Map(current.map((item) => [item.chatId, item]));
+      for (const item of items) byChat.set(item.chatId, item);
+      return [...byChat.values()];
+    });
     const result = applyInboxSnapshot({
       items,
       seen: seenRef.current,
@@ -200,7 +239,12 @@ export function AppShell() {
     inboxPrimedRef.current = result.primed;
     setUnread(result.unread);
     const latest = result.incoming.at(-1);
-    if (latest) showToast(latest);
+    if (latest) {
+      showToast({
+        title: latest.conversationName,
+        preview: `${latest.author}: ${latest.preview}`,
+      });
+    }
     if (
       chatOpenRef.current &&
       chatIdRef.current &&
@@ -212,6 +256,47 @@ export function AppShell() {
         void refreshThread(chatIdRef.current);
       }
     }
+  }
+
+  function applyNotices(next: NoticeItem[] | undefined) {
+    if (!Array.isArray(next)) return;
+    setNotices(next);
+    const result = applyNoticeSnapshot({
+      ids: next.map((item) => item.id),
+      seen: seenNoticesRef.current,
+      primed: noticesPrimedRef.current,
+    });
+    seenNoticesRef.current = result.seen;
+    noticesPrimedRef.current = result.primed;
+    const unseen = next.filter((item) => item.kind !== "moment" || result.incoming.includes(item.id));
+    const pending = next.filter(
+      (item) => item.kind === "invite" || item.kind === "contact-request" || result.incoming.includes(item.id),
+    );
+    setNoticeCount(menuIdRef.current === "notifications" ? 0 : pending.length || unseen.length);
+    const latestId = result.incoming.at(-1);
+    const latest = next.find((item) => item.id === latestId);
+    if (latest) showToast({ title: latest.title, preview: latest.preview });
+    if (menuIdRef.current === "notifications") {
+      for (const item of next) seenNoticesRef.current[item.id] = true;
+      setNoticeCount(0);
+    }
+  }
+
+  async function refreshNotifications() {
+    const data = await readJson<NotificationsResponse>(
+      await fetch("/api/family/notifications", { cache: "no-store" }),
+    );
+    applyNotices(data.notices);
+    setNotificationsLoading(false);
+    setBootstrap((current) =>
+      current
+        ? {
+            ...current,
+            invites: data.invites,
+            contactRequests: data.contactRequests,
+          }
+        : current,
+    );
   }
 
   async function refreshThread(nextChat: string) {
@@ -299,16 +384,20 @@ export function AppShell() {
         setFeed(feed.moments);
         setFeedBlockers(feed.blockers);
         setFeedLoading(false);
+        await refreshNotifications().catch(() => setNotificationsLoading(false));
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setLoadError(error instanceof Error ? error.message : "Could not load family data.");
+          setLoadError(error instanceof Error ? error.message : t("loadFamilyFailed"));
           setFeedLoading(false);
+          setNotificationsLoading(false);
         }
       });
     return () => {
       cancelled = true;
     };
+    // Initial family load is tied to sign-in, not later translation changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus]);
 
   useEffect(() => {
@@ -322,6 +411,7 @@ export function AppShell() {
     let cancelled = false;
     let source: EventSource | null = null;
     let pollTimer: number | null = null;
+    let noticeTimer: number | null = null;
 
     async function pollInbox() {
       try {
@@ -334,11 +424,21 @@ export function AppShell() {
       }
     }
 
+    async function pollNotices() {
+      try {
+        if (!cancelled) await refreshNotifications();
+      } catch {
+        // Notification polling retries on the next interval.
+      }
+    }
+
     function startPoll() {
       if (pollTimer != null) return;
       void pollInbox();
       pollTimer = window.setInterval(() => void pollInbox(), 2500);
     }
+
+    noticeTimer = window.setInterval(() => void pollNotices(), 4000);
 
     try {
       source = new EventSource("/api/family/messages/live");
@@ -363,6 +463,7 @@ export function AppShell() {
       cancelled = true;
       source?.close();
       if (pollTimer != null) window.clearInterval(pollTimer);
+      if (noticeTimer != null) window.clearInterval(noticeTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
     // applyInbox reads refs so the live subscription can stay mounted for the session.
@@ -372,13 +473,14 @@ export function AppShell() {
   function selectGroup(next: string) {
     setGroupId(next);
     setMenuId("moments");
+    menuIdRef.current = "moments";
     setPhonePane("moments");
     setFeedActionError(null);
     feedRef.current?.scrollTo({ top: 0 });
     void refreshFeed(next).catch((error: unknown) => {
       setFeed([]);
       setFeedBlockers([
-        error instanceof Error ? error.message : "Could not load this feed.",
+        error instanceof Error ? error.message : t("loadFeedFailed"),
       ]);
     });
   }
@@ -406,7 +508,7 @@ export function AppShell() {
         current.map((item) => (item.id === previous.id ? previous : item)),
       );
       setFeedActionError(
-        error instanceof Error ? error.message : "Could not save that reaction.",
+        error instanceof Error ? error.message : t("saveReactionFailed"),
       );
       return;
     }
@@ -424,10 +526,10 @@ export function AppShell() {
         item.id === moment.id
           ? appendMomentComment(item, {
               id: pendingId,
-              author: profile?.handle ?? "You",
+              author: profile?.handle ?? t("you"),
               authorDid: profile?.did ?? "",
               text,
-              when: "Just now",
+              when: t("justNow"),
               createdAt: new Date().toISOString(),
             })
           : item,
@@ -474,7 +576,7 @@ export function AppShell() {
         rememberThread(threadCacheRef.current, next, {
           messages: threadCacheRef.current[next]?.messages ?? [],
           blockers: [
-            error instanceof Error ? error.message : "Could not load this chat.",
+            error instanceof Error ? error.message : t("loadChatFailed"),
           ],
         }),
       );
@@ -490,12 +592,27 @@ export function AppShell() {
 
   function openMenu(next: MenuId) {
     setMenuId(next);
-    if (next === "moments") {
-      setPhonePane("moments");
-    } else {
-      setPhonePane("groups");
-      leftScrollRef.current?.scrollTo({ top: 0 });
+    menuIdRef.current = next;
+    setPhonePane("moments");
+    if (next === "notifications") {
+      for (const item of notices) seenNoticesRef.current[item.id] = true;
+      setNoticeCount(0);
     }
+  }
+
+  function patchConversation(chat: string, next: { name: string; icon?: string }) {
+    setBootstrap((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        conversations: current.conversations.map((item) =>
+          item.id === chat ? { ...item, name: next.name, icon: next.icon } : item,
+        ),
+        groups: current.groups.map((group) =>
+          chat === `group:${group.did}` ? { ...group, name: next.name } : group,
+        ),
+      };
+    });
   }
 
   async function deliverMessage(targetChat: string, localId: string, text: string) {
@@ -558,6 +675,21 @@ export function AppShell() {
         messages: appendIncomingMessage(current, pending).messages,
       }),
     );
+    setInboxItems((items) => {
+      const others = items.filter((item) => item.chatId !== chatId);
+      return [
+        ...others,
+        {
+          chatId,
+          conversationName: conversation?.name ?? chatId,
+          messageId: localId,
+          author: profile.handle,
+          preview: text,
+          createdAt: pending.createdAt ?? new Date().toISOString(),
+          mine: true,
+        },
+      ];
+    });
     setDraft("");
     await deliverMessage(chatId, localId, text);
   }
@@ -570,39 +702,41 @@ export function AppShell() {
   if (sessionStatus === "loading") {
     return (
       <main className="login-screen">
-        <p className="muted">Checking sign-in…</p>
+        <p className="muted">{t("checkingSignIn")}</p>
       </main>
     );
   }
 
   if (sessionStatus === "out" || !profile) {
     return (
-      <Suspense fallback={<main className="login-screen">Loading sign-in…</main>}>
+      <Suspense fallback={<main className="login-screen">{t("loadingSignIn")}</main>}>
         <LoginScreen />
       </Suspense>
     );
   }
 
+  const phoneTitle =
+    phonePane === "messages"
+      ? chatOpen
+        ? conversation?.name ?? t("messages")
+        : t("messages")
+      : phonePane === "groups"
+        ? "FamilySocial"
+        : menuId === "moments"
+          ? groupName
+          : t(menuId);
+
   return (
     <div className="app-shell">
       <header className="phone-topbar">
         <p className="brand-kicker">FamilySocial</p>
-        <h1 className="phone-title">
-          {phoneHeading(
-            phonePane,
-            chatOpen,
-            conversation?.name ?? "Messages",
-            groupName,
-          )}
-        </h1>
+        <h1 className="phone-title">{phoneTitle}</h1>
       </header>
 
       {toast ? (
         <div className="message-toast" role="status" data-testid="message-toast">
-          <strong>{toast.conversationName}</strong>
-          <p>
-            {toast.author}: {toast.preview}
-          </p>
+          <strong>{toast.title}</strong>
+          <p>{toast.preview}</p>
         </div>
       ) : null}
 
@@ -611,11 +745,11 @@ export function AppShell() {
           phonePane={phonePane}
           menuId={menuId}
           groupId={groupId}
-          groupName={groupName}
           profile={profile}
-          groups={famileoGroups}
+          groups={momentsGroups}
           bootstrap={bootstrap}
           loadError={loadError}
+          noticeCount={noticeCount}
           leftScrollRef={leftScrollRef}
           onOpenMenu={openMenu}
           onSelectGroup={selectGroup}
@@ -632,7 +766,7 @@ export function AppShell() {
           menuId={menuId}
           groupName={groupName}
           selectedGroup={selectedGroup}
-          memberCount={selectedGroup?.memberCount ?? famileoGroups.reduce((sum, group) => sum + group.memberCount, 0)}
+          memberCount={selectedGroup?.memberCount ?? momentsGroups.reduce((sum, group) => sum + group.memberCount, 0)}
           feed={feed}
           feedLoading={feedLoading}
           feedActionError={feedActionError}
@@ -641,26 +775,37 @@ export function AppShell() {
           )}
           feedRef={feedRef}
           profile={profile}
-          contacts={bootstrap?.conversations ?? []}
+          contacts={conversations}
           invites={bootstrap?.invites ?? []}
+          contactRequests={bootstrap?.contactRequests ?? []}
+          notices={notices}
           notifications={feed.slice(0, 8)}
+          notificationsLoading={notificationsLoading || feedLoading}
           onRefreshFeed={() => refreshFeed(groupId)}
           onReact={reactToMoment}
           onComment={commentOnOpenMoment}
           onAcceptedInvite={async () => {
             await refreshBootstrap();
             await refreshFeed(groupId);
+            await refreshNotifications();
           }}
           onMembersChanged={() => {
             void refreshBootstrap();
           }}
+          onRemovedGroup={async (removedDid) => {
+            if (groupId === removedDid) selectGroup(HOME_VIEW_ID);
+            if (chatId === `group:${removedDid}`) closeChat();
+            await refreshBootstrap();
+            await refreshFeed(groupId === removedDid ? HOME_VIEW_ID : groupId);
+          }}
         />
-        <MessengerPane
+        <MessagesPane
           phonePane={phonePane}
           chatOpen={chatOpen}
           chatId={chatId}
           conversation={conversation}
-          conversations={bootstrap?.conversations ?? []}
+          conversationGroup={conversationGroup}
+          conversations={conversations}
           thread={thread}
           blockers={threadBlockers}
           loading={threadNeedsLoad(
@@ -673,12 +818,28 @@ export function AppShell() {
           draft={draft}
           messageListRef={messageListRef}
           bootstrap={bootstrap}
+          profile={profile}
+          conversationsLoading={!bootstrap && !loadError}
           onSelectChat={selectChat}
           onCloseChat={closeChat}
           onDraftChange={setDraft}
           onSend={sendMessage}
           onRetry={retryMessage}
           onCreated={async () => {
+            await refreshBootstrap();
+          }}
+          onConversationSaved={async (next) => {
+            if (!chatId) return;
+            patchConversation(chatId, next);
+            try {
+              await refreshBootstrap();
+            } catch {
+              // Keep the optimistic conversation name if the follow-up read fails.
+            }
+          }}
+          onRemovedGroup={async (removedDid) => {
+            closeChat();
+            if (groupId === removedDid) selectGroup(HOME_VIEW_ID);
             await refreshBootstrap();
           }}
         />
@@ -690,6 +851,7 @@ export function AppShell() {
         onMoments={() => {
           setPhonePane("moments");
           setMenuId("moments");
+          menuIdRef.current = "moments";
         }}
         onMessages={() => {
           setPhonePane("messages");
@@ -704,11 +866,11 @@ function LeftPane({
   phonePane,
   menuId,
   groupId,
-  groupName,
   profile,
   groups,
   bootstrap,
   loadError,
+  noticeCount,
   leftScrollRef,
   onOpenMenu,
   onSelectGroup,
@@ -718,46 +880,61 @@ function LeftPane({
   phonePane: PhonePane;
   menuId: MenuId;
   groupId: string;
-  groupName: string;
   profile: SignedInProfile;
   groups: FamilyGroup[];
   bootstrap: FamilyBootstrap | null;
   loadError: string | null;
+  noticeCount: number;
   leftScrollRef: RefObject<HTMLDivElement | null>;
   onOpenMenu: (next: MenuId) => void;
   onSelectGroup: (next: string) => void;
   onCreated: () => Promise<void>;
   onSignedOut: () => void;
 }>) {
+  const { t } = usePreferences();
   const [createOpen, setCreateOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const groupSelected = menuId === "moments";
 
   async function signOut() {
+    setSigningOut(true);
     await fetch("/api/auth/logout", { method: "POST" });
     onSignedOut();
   }
 
+  const menuItems: { id: MenuId; label: string }[] = [
+    { id: "profile", label: t("profile") },
+    { id: "settings", label: t("settings") },
+    { id: "notifications", label: t("notifications") },
+  ];
+
   return (
     <aside
       className={paneClass("pane pane-left", phonePane === "groups")}
-      aria-label="Menu and groups"
+      aria-label={t("menuAndGroups")}
     >
       <div className="pane-scroll" ref={leftScrollRef}>
         <div className="brand-block">
-          <p className="brand-kicker">Private family circle</p>
+          <p className="brand-kicker">{t("privateCircle")}</p>
           <h1>FamilySocial</h1>
           <p className="signed-in">
             {initialsAvatar(initialsFromHandle(profile.handle))}
             <span>
               <strong>@{profile.handle}</strong>
-              <small>Signed in with Atmosphere</small>
+              <small>{t("signedInAtmosphere")}</small>
             </span>
           </p>
-          <button type="button" className="sign-out" onClick={() => void signOut()}>
-            Sign out
+          <button
+            type="button"
+            className="sign-out"
+            disabled={signingOut}
+            onClick={() => void signOut()}
+          >
+            {signingOut ? t("loading") : t("signOut")}
           </button>
         </div>
 
-        <nav className="menu-nav" aria-label="App menu">
+        <nav className="menu-nav" aria-label={t("appMenu")}>
           {menuItems.map((item) => (
             <button
               key={item.id}
@@ -766,64 +943,52 @@ function LeftPane({
               aria-current={menuId === item.id ? "page" : undefined}
               onClick={() => onOpenMenu(item.id)}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.id === "notifications" && noticeCount > 0 ? (
+                <span className="unread-count" data-testid="notifications-count">
+                  {noticeCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
 
-        {menuId !== "moments" ? (
-          <section className="phone-menu-detail" aria-live="polite">
-            <CenterContent
-              menuId={menuId}
-              groupName={groupName}
-              profile={profile}
-              notifications={[]}
-              notificationsLoading={!bootstrap && !loadError}
-              invites={bootstrap?.invites ?? []}
-              onAcceptedInvite={onCreated}
-            />
-          </section>
-        ) : null}
-
         <section className="group-list" aria-labelledby="groups-heading">
           <div className="list-heading">
-            <h2 id="groups-heading">Your groups</h2>
+            <h2 id="groups-heading">{t("yourGroups")}</h2>
             <button
               type="button"
               className="create-plus"
-              aria-label="Create a moments group"
+              aria-label={t("createMomentsGroup")}
               data-testid="create-moments-group"
               onClick={() => setCreateOpen(true)}
             >
               +
             </button>
           </div>
-          <p className="muted">
-            Home shows every Famileo group you belong to. Groups come from the
-            group host.
-          </p>
+          <p className="muted">{t("homeHelp")}</p>
           {loadError ? <p className="login-error">{loadError}</p> : null}
-          {!bootstrap && !loadError ? <ListPlaceholder label="Loading groups…" /> : null}
+          {!bootstrap && !loadError ? <ListPlaceholder label={t("loadingGroups")} /> : null}
           <button
             type="button"
-            className={`group-item ${groupId === HOME_VIEW_ID ? "is-selected" : ""}`}
-            aria-pressed={groupId === HOME_VIEW_ID}
+            className={`group-item ${groupSelected && groupId === HOME_VIEW_ID ? "is-selected" : ""}`}
+            aria-pressed={groupSelected && groupId === HOME_VIEW_ID}
             onClick={() => onSelectGroup(HOME_VIEW_ID)}
           >
-            <span className="group-name">Home</span>
-            <span className="muted">Moments from every Famileo group</span>
+            <span className="group-name">{t("home")}</span>
+            <span className="muted">{t("homeMoments")}</span>
           </button>
           {groups.map((item) => (
             <button
               key={item.did}
               type="button"
-              className={`group-item ${groupId === item.did ? "is-selected" : ""}`}
-              aria-pressed={groupId === item.did}
+              className={`group-item ${groupSelected && groupId === item.did ? "is-selected" : ""}`}
+              aria-pressed={groupSelected && groupId === item.did}
               onClick={() => onSelectGroup(item.did)}
             >
               <span className="group-name">{item.name}</span>
               <span className="muted">
-                {item.memberCount} members · {item.handle}
+                {t("membersCount", { count: item.memberCount })} · {item.handle}
               </span>
             </button>
           ))}
@@ -852,13 +1017,17 @@ function CreateGroupModal({
   onClose: () => void;
   onCreated: () => Promise<void>;
 }>) {
+  const { t } = usePreferences();
   const [displayName, setDisplayName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  const [contactHandle, setContactHandle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [contactStatus, setContactStatus] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [contactPending, setContactPending] = useState(false);
   const moments = kind === "famileo";
-  const headingId = moments ? "create-moments-heading" : "create-messenger-heading";
-  const title = moments ? "Create a moments group" : "Create a messenger group";
+  const headingId = moments ? "create-moments-heading" : "create-messages-heading";
+  const title = moments ? t("createMomentsGroup") : t("createMessagesGroup");
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -886,10 +1055,37 @@ function CreateGroupModal({
       setError(
         submitError instanceof Error
           ? submitError.message
-          : "Could not create the group.",
+          : t("couldNotCreateGroup"),
       );
     } finally {
       setPending(false);
+    }
+  }
+
+  async function requestContact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setContactPending(true);
+    setError(null);
+    setContactStatus(null);
+    try {
+      await readJson(
+        await fetch("/api/family/contacts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ handle: contactHandle }),
+        }),
+      );
+      setContactStatus(t("requestSent"));
+      setContactHandle("");
+      await onCreated();
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : t("couldNotRequestContact"),
+      );
+    } finally {
+      setContactPending(false);
     }
   }
 
@@ -904,19 +1100,14 @@ function CreateGroupModal({
         <header className="modal-head">
           <h2 id={headingId}>{title}</h2>
           <button type="button" className="modal-close" onClick={onClose}>
-            Close
+            {t("close")}
           </button>
         </header>
         <p className="muted">
-          {moments
-            ? "This group gets a moments feed and a matching messenger chat."
-            : "This group stays in the chat list."}
+          {moments ? t("momentsGroupHelp") : t("messagesGroupHelp")}
         </p>
         {bootstrap && !bootstrap.canCreateGroup ? (
-          <p className="muted">
-            This host starts groups for founders. Redeem an invite code if you have
-            one.
-          </p>
+          <p className="muted">{t("foundersHelp")}</p>
         ) : null}
         {error ? (
           <p className="login-error" data-testid="create-group-error">
@@ -924,7 +1115,7 @@ function CreateGroupModal({
           </p>
         ) : null}
         <label>
-          Name
+          {t("name")}
           <input
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
@@ -933,18 +1124,36 @@ function CreateGroupModal({
         </label>
         {bootstrap?.inviteCodeRequired ? (
           <label>
-            Invite code
+            {t("inviteCode")}
             <input
               value={inviteCode}
               onChange={(event) => setInviteCode(event.target.value)}
-              placeholder="optional if you are already a founder"
+              placeholder={t("inviteCodePlaceholder")}
             />
           </label>
         ) : null}
         <button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create group"}
+          {pending ? t("creating") : t("createGroup")}
         </button>
       </form>
+      {!moments ? (
+        <form className="share-form contact-request-form" onSubmit={(event) => void requestContact(event)}>
+          <h3>{t("requestContact")}</h3>
+          <p className="muted">{t("requestContactHelp")}</p>
+          <label>
+            {t("blueskyHandle")}
+            <input
+              value={contactHandle}
+              onChange={(event) => setContactHandle(event.target.value)}
+              placeholder="name.bsky.social"
+            />
+          </label>
+          {contactStatus ? <p className="muted">{contactStatus}</p> : null}
+          <button type="submit" disabled={contactPending || !contactHandle.trim()}>
+            {contactPending ? t("requesting") : t("sendRequest")}
+          </button>
+        </form>
+      ) : null}
     </ModalDialog>
   );
 }
@@ -963,12 +1172,16 @@ function CenterPane({
   profile,
   contacts,
   invites,
+  contactRequests,
+  notices,
   notifications,
+  notificationsLoading,
   onRefreshFeed,
   onReact,
   onComment,
   onAcceptedInvite,
   onMembersChanged,
+  onRemovedGroup,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
@@ -983,19 +1196,25 @@ function CenterPane({
   profile: SignedInProfile;
   contacts: Conversation[];
   invites: FamilyInvite[];
+  contactRequests: ContactRequest[];
+  notices: NoticeItem[];
   notifications: Moment[];
+  notificationsLoading: boolean;
   onRefreshFeed: () => Promise<void>;
   onReact: (moment: Moment, emoji: string | null) => Promise<void>;
   onComment: (moment: Moment, text: string) => Promise<void>;
   onAcceptedInvite: () => Promise<void>;
   onMembersChanged: () => void;
+  onRemovedGroup: (groupDid: string) => Promise<void>;
 }>) {
+  const { t } = usePreferences();
   const [membersOpen, setMembersOpen] = useState(false);
   const [memberCountByGroup, setMemberCountByGroup] = useState<Record<string, number>>({});
   const shownMemberCount = selectedGroup
     ? (memberCountByGroup[selectedGroup.did] ?? memberCount)
     : memberCount;
   const [shareOpen, setShareOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [openMoment, setOpenMoment] = useState<OpenMoment | null>(null);
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -1004,6 +1223,16 @@ function CenterPane({
     : undefined;
   const liveMoment = openMoment
     ? { ...openMoment, moment: liveItem ?? openMoment.moment }
+    : null;
+  const selectedConversation = selectedGroup
+    ? contacts.find((item) => item.groupDid === selectedGroup.did) ?? {
+        id: `group:${selectedGroup.did}`,
+        kind: "famileo-group" as const,
+        name: selectedGroup.name,
+        groupDid: selectedGroup.did,
+        avatarUrl: selectedGroup.avatarUrl,
+        viewerIsAdmin: selectedGroup.viewerIsAdmin,
+      }
     : null;
 
   async function refreshNow() {
@@ -1022,7 +1251,7 @@ function CenterPane({
           <button
             type="button"
             className={`refresh-feed ${refreshing ? "is-pending" : ""}`}
-            aria-label="Refresh feed"
+            aria-label={t("refreshFeed")}
             aria-busy={refreshing}
             onClick={() => void refreshNow()}
             disabled={refreshing}
@@ -1030,21 +1259,34 @@ function CenterPane({
             {refreshing ? "…" : "↻"}
           </button>
           <div>
-            <p className="brand-kicker">Moments</p>
-            <h2>{groupName}</h2>
+            <p className="brand-kicker">{t("moments")}</p>
+            <h2>{menuId === "moments" ? groupName : t(menuId)}</h2>
           </div>
         </div>
-        {selectedGroup ? (
-          <button
-            type="button"
-            className="member-count"
-            onClick={() => setMembersOpen(true)}
-          >
-            {shownMemberCount} members
-          </button>
-        ) : (
-          <p className="muted">All Famileo groups</p>
-        )}
+        {menuId === "moments" && selectedGroup ? (
+          <div className="center-head-actions">
+            <button
+              type="button"
+              className="member-count"
+              onClick={() => setMembersOpen(true)}
+            >
+              {t("membersCount", { count: shownMemberCount })}
+            </button>
+            {selectedGroup.viewerIsAdmin ? (
+              <button
+                type="button"
+                className="cog-button"
+                aria-label={t("conversationSettings")}
+                data-testid="moments-group-settings"
+                onClick={() => setSettingsOpen(true)}
+              >
+                ⚙
+              </button>
+            ) : null}
+          </div>
+        ) : menuId === "moments" ? (
+          <p className="muted">{t("allMomentsGroups")}</p>
+        ) : null}
       </div>
 
       <div className="pane-scroll" ref={feedRef} data-testid="moments-feed">
@@ -1062,17 +1304,14 @@ function CenterPane({
                 className="share-moment-button"
                 onClick={() => setShareOpen(true)}
               >
-                Share a moment
+                {t("shareMoment")}
               </button>
             ) : (
-              <p className="muted">
-                Home is a combined view, not a group. Choose a Famileo group to
-                share a moment.
-              </p>
+              <p className="muted">{t("homeCombined")}</p>
             )}
             {feedLoading ? <FeedPlaceholder /> : null}
             {!feedLoading && feed.length === 0 ? (
-              <p className="muted">No moments yet in this view.</p>
+              <p className="muted">{t("noMoments")}</p>
             ) : null}
             {!feedLoading
               ? feed.map((moment) => (
@@ -1094,8 +1333,10 @@ function CenterPane({
               groupName={groupName}
               profile={profile}
               notifications={notifications}
-              notificationsLoading={feedLoading}
+              notificationsLoading={notificationsLoading}
               invites={invites}
+              contactRequests={contactRequests}
+              notices={notices}
               onAcceptedInvite={onAcceptedInvite}
             />
           </div>
@@ -1116,6 +1357,18 @@ function CenterPane({
           onRemoved={() => {
             onMembersChanged();
           }}
+        />
+      ) : null}
+      {settingsOpen && selectedGroup && selectedConversation ? (
+        <ConversationSettingsModal
+          conversation={selectedConversation}
+          group={selectedGroup}
+          contacts={contacts}
+          viewerDid={profile.did}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => onMembersChanged()}
+          onRemovedGroup={() => onRemovedGroup(selectedGroup.did)}
+          onMembersChanged={onMembersChanged}
         />
       ) : null}
       {shareOpen && selectedGroup ? (
@@ -1141,11 +1394,12 @@ function CenterPane({
   );
 }
 
-function MessengerPane({
+function MessagesPane({
   phonePane,
   chatOpen,
   chatId,
   conversation,
+  conversationGroup,
   conversations,
   thread,
   blockers,
@@ -1154,17 +1408,22 @@ function MessengerPane({
   draft,
   messageListRef,
   bootstrap,
+  profile,
+  conversationsLoading,
   onSelectChat,
   onCloseChat,
   onDraftChange,
   onSend,
   onRetry,
   onCreated,
+  onConversationSaved,
+  onRemovedGroup,
 }: Readonly<{
   phonePane: PhonePane;
   chatOpen: boolean;
   chatId: string | null;
   conversation: Conversation | null;
+  conversationGroup: FamilyGroup | null;
   conversations: Conversation[];
   thread: ChatMessage[];
   blockers: string[];
@@ -1173,14 +1432,36 @@ function MessengerPane({
   draft: string;
   messageListRef: RefObject<HTMLDivElement | null>;
   bootstrap: FamilyBootstrap | null;
+  profile: SignedInProfile;
+  conversationsLoading: boolean;
   onSelectChat: (next: string) => void;
   onCloseChat: () => void;
   onDraftChange: (value: string) => void;
   onSend: (event: SubmitEvent<HTMLFormElement>) => void;
   onRetry: (message: ChatMessage) => void;
   onCreated: () => Promise<void>;
+  onConversationSaved: (next: { name: string; icon?: string }) => Promise<void>;
+  onRemovedGroup: (groupDid: string) => Promise<void>;
 }>) {
+  const { t } = usePreferences();
   const [createOpen, setCreateOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  function kindLabel(kind: Conversation["kind"]) {
+    if (kind === "famileo-group") return t("momentsGroupChat");
+    if (kind === "messenger-group") return t("messagesGroup");
+    return t("contact");
+  }
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    setSending(true);
+    try {
+      await onSend(event);
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <aside
@@ -1189,19 +1470,19 @@ function MessengerPane({
         phonePane === "messages",
         chatOpen ? "is-chat-open" : "",
       )}
-      aria-label="Messenger"
+      aria-label={t("messages")}
     >
       <div className="messenger-shell">
         <section className="chat-directory" aria-labelledby="chats-heading">
           <div className="center-head">
             <div>
-              <p className="brand-kicker">Messenger</p>
-              <h2 id="chats-heading">Chats</h2>
+              <p className="brand-kicker">{t("messages")}</p>
+              <h2 id="chats-heading">{t("chats")}</h2>
             </div>
             <button
               type="button"
               className="create-plus"
-              aria-label="Create a messenger group"
+              aria-label={t("createMessagesGroup")}
               data-testid="create-messenger-group"
               onClick={() => setCreateOpen(true)}
             >
@@ -1209,8 +1490,9 @@ function MessengerPane({
             </button>
           </div>
           <div className="chat-list" data-testid="chat-list">
-            {conversations.length === 0 ? (
-              <p className="muted">No chats yet.</p>
+            {conversationsLoading ? <ListPlaceholder label={t("loading")} /> : null}
+            {!conversationsLoading && conversations.length === 0 ? (
+              <p className="muted">{t("noChats")}</p>
             ) : null}
             {conversations.map((item) => (
               <button
@@ -1220,10 +1502,10 @@ function MessengerPane({
                 aria-pressed={chatId === item.id}
                 onClick={() => onSelectChat(item.id)}
               >
-                {initialsAvatar(initialsFromName(item.name), "purple")}
+                {conversationAvatar(item)}
                 <span className="chat-item-copy">
                   <span className="group-name">{item.name}</span>
-                  <span className="muted">{conversationKindLabel(item.kind)}</span>
+                  <span className="muted">{kindLabel(item.kind)}</span>
                 </span>
                 {unread[item.id] ? (
                   <span className="unread-count" data-testid={`unread-${item.id}`}>
@@ -1237,23 +1519,34 @@ function MessengerPane({
 
         <section
           className="chat-thread"
-          aria-label={`${conversation?.name ?? "Chat"} thread`}
+          aria-label={`${conversation?.name ?? t("chat")} thread`}
         >
           <div className="center-head chat-thread-head">
             <button
               type="button"
               className="chat-back"
               onClick={onCloseChat}
-              aria-label="Back to chats"
+              aria-label={t("backToChats")}
             >
               <span aria-hidden="true">←</span>
             </button>
             <div>
               <p className="brand-kicker">
-                {conversation ? conversationKindLabel(conversation.kind) : "Chat"}
+                {conversation ? kindLabel(conversation.kind) : t("chat")}
               </p>
-              <h2>{conversation?.name ?? "Messages"}</h2>
+              <h2>{conversation?.name ?? t("messages")}</h2>
             </div>
+            {conversation ? (
+              <button
+                type="button"
+                className="cog-button"
+                aria-label={t("conversationSettings")}
+                data-testid="conversation-settings"
+                onClick={() => setSettingsOpen(true)}
+              >
+                ⚙
+              </button>
+            ) : null}
           </div>
           <div
             key={chatId ?? "closed"}
@@ -1274,14 +1567,14 @@ function MessengerPane({
                 role="status"
                 aria-live="polite"
               >
-                <span className="sr-only">Loading messages</span>
+                <span className="sr-only">{t("loadingMessages")}</span>
                 <div className="bubble skeleton-bubble" aria-hidden="true" />
                 <div className="bubble skeleton-bubble is-mine" aria-hidden="true" />
                 <div className="bubble skeleton-bubble" aria-hidden="true" />
               </div>
             ) : null}
             {!loading && thread.length === 0 && blockers.length === 0 ? (
-              <p className="muted">No messages yet in this chat.</p>
+              <p className="muted">{t("noMessages")}</p>
             ) : null}
             {thread.map((message) => (
               <div
@@ -1302,17 +1595,17 @@ function MessengerPane({
                     data-testid="send-status"
                   >
                     {message.status === "sending"
-                      ? "Sending"
+                      ? t("sending")
                       : message.status === "sent"
-                        ? "Sent"
-                        : "Failed"}
+                        ? t("sent")
+                        : t("failed")}
                     {message.status === "failed" ? (
                       <button
                         type="button"
                         className="retry-send"
                         onClick={() => onRetry(message)}
                       >
-                        Retry
+                        {t("retry")}
                       </button>
                     ) : null}
                   </small>
@@ -1320,14 +1613,14 @@ function MessengerPane({
               </div>
             ))}
           </div>
-          <form className="composer" onSubmit={onSend}>
+          <form className="composer" onSubmit={(event) => void submit(event)}>
             <label className="sr-only" htmlFor="message-draft">
-              Message {conversation?.name ?? "chat"}
+              {t("messageChat", { name: conversation?.name ?? t("chat") })}
             </label>
             <textarea
               id="message-draft"
               rows={2}
-              placeholder={`Message ${conversation?.name ?? "chat"}`}
+              placeholder={t("messageChat", { name: conversation?.name ?? t("chat") })}
               value={draft}
               onChange={(event) => onDraftChange(event.target.value)}
               disabled={!conversation}
@@ -1338,8 +1631,8 @@ function MessengerPane({
                 }
               }}
             />
-            <button type="submit" disabled={!conversation}>
-              Send
+            <button type="submit" disabled={!conversation || sending}>
+              {sending ? t("sending") : t("send")}
             </button>
           </form>
         </section>
@@ -1350,6 +1643,24 @@ function MessengerPane({
           bootstrap={bootstrap}
           onClose={() => setCreateOpen(false)}
           onCreated={onCreated}
+        />
+      ) : null}
+      {settingsOpen && conversation ? (
+        <ConversationSettingsModal
+          conversation={conversation}
+          group={conversationGroup}
+          contacts={conversations}
+          viewerDid={profile.did}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={onConversationSaved}
+          onRemovedGroup={
+            conversation.groupDid
+              ? () => onRemovedGroup(conversation.groupDid as string)
+              : undefined
+          }
+          onMembersChanged={() => {
+            void onCreated();
+          }}
         />
       ) : null}
     </aside>
@@ -1367,13 +1678,14 @@ function PhoneTabs({
   onMoments: () => void;
   onMessages: () => void;
 }>) {
+  const { t } = usePreferences();
   const tabs: { id: PhonePane; label: string; onClick: () => void }[] = [
-    { id: "groups", label: "Groups", onClick: onGroups },
-    { id: "moments", label: "Moments", onClick: onMoments },
-    { id: "messages", label: "Messages", onClick: onMessages },
+    { id: "groups", label: t("groups"), onClick: onGroups },
+    { id: "moments", label: t("moments"), onClick: onMoments },
+    { id: "messages", label: t("messages"), onClick: onMessages },
   ];
   return (
-    <nav className="phone-tabs" aria-label="Phone sections">
+    <nav className="phone-tabs" aria-label={t("phoneSections")}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -1396,6 +1708,7 @@ function AcceptInviteButton({
   groupDid: string;
   onAcceptedInvite: () => Promise<void>;
 }>) {
+  const { t } = usePreferences();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1412,7 +1725,7 @@ function AcceptInviteButton({
       );
       await onAcceptedInvite();
     } catch (acceptError) {
-      setError(acceptError instanceof Error ? acceptError.message : "Could not accept that invite.");
+      setError(acceptError instanceof Error ? acceptError.message : t("couldNotAcceptInvite"));
       setPending(false);
     }
   }
@@ -1420,7 +1733,7 @@ function AcceptInviteButton({
   return (
     <span className="accept-invite">
       <button type="button" disabled={pending} onClick={() => void accept()}>
-        {pending ? "Accepting…" : "Accept"}
+        {pending ? t("accepting") : t("accept")}
       </button>
       {error ? <small className="login-error">{error}</small> : null}
     </span>
@@ -1434,6 +1747,8 @@ function CenterContent({
   notifications,
   notificationsLoading,
   invites,
+  contactRequests,
+  notices,
   onAcceptedInvite,
 }: Readonly<{
   menuId: MenuId;
@@ -1442,24 +1757,26 @@ function CenterContent({
   notifications: Moment[];
   notificationsLoading: boolean;
   invites: FamilyInvite[];
+  contactRequests: ContactRequest[];
+  notices: NoticeItem[];
   onAcceptedInvite: () => Promise<void>;
 }>) {
+  const { t, language, theme, setLanguage, setTheme } = usePreferences();
   if (menuId === "profile") {
     return (
       <section className="detail-card">
-        <h2>Profile</h2>
-        <p>Signed in with your Atmosphere account. Posts stay on member PDSes.</p>
+        <p>{t("profileHelp")}</p>
         <dl>
           <div>
-            <dt>Handle</dt>
+            <dt>{t("handle")}</dt>
             <dd>@{profile.handle}</dd>
           </div>
           <div>
-            <dt>DID</dt>
+            <dt>{t("did")}</dt>
             <dd>{profile.did}</dd>
           </div>
           <div>
-            <dt>Feed view</dt>
+            <dt>{t("feedView")}</dt>
             <dd>{groupName}</dd>
           </div>
         </dl>
@@ -1470,24 +1787,47 @@ function CenterContent({
   if (menuId === "settings") {
     return (
       <section className="detail-card">
-        <h2>Settings</h2>
-        <p>
-          FamilySocial does not store family posts or messages on this server.
-          Records stay on each member&apos;s PDS, gated by the group host.
-        </p>
+        <p>{t("settingsHelp")}</p>
+        <label className="settings-field">
+          {t("language")}
+          <select
+            value={language}
+            onChange={(event) => setLanguage(event.target.value as typeof language)}
+          >
+            <option value="device">{t("languageDevice")}</option>
+            <option value="en">{t("languageEnglish")}</option>
+            <option value="fr">{t("languageFrench")}</option>
+          </select>
+        </label>
+        <label className="settings-field">
+          {t("theme")}
+          <select
+            value={theme}
+            onChange={(event) => setTheme(event.target.value as typeof theme)}
+          >
+            <option value="default">{t("themeDefault")}</option>
+            <option value="ocean">{t("themeOcean")}</option>
+            <option value="night">{t("themeNight")}</option>
+          </select>
+        </label>
       </section>
     );
   }
 
+  const empty =
+    invites.length === 0 &&
+    contactRequests.length === 0 &&
+    notices.filter((item) => item.kind === "moment").length === 0 &&
+    notifications.length === 0;
+
   return (
     <section className="detail-card">
-      <h2>Notifications</h2>
       {invites.length > 0 ? (
         <ul className="settings-list" data-testid="invite-notifications">
           {invites.map((invite) => (
             <li key={invite.groupDid}>
               <span>
-                Invite to {invite.name}
+                {t("inviteTo", { name: invite.name })}
                 {invite.message ? ` · ${invite.message}` : ""}
               </span>
               <AcceptInviteButton
@@ -1498,16 +1838,34 @@ function CenterContent({
           ))}
         </ul>
       ) : null}
+      {contactRequests.length > 0 ? (
+        <ul className="settings-list" data-testid="contact-request-notifications">
+          {contactRequests.map((request) => (
+            <li key={request.groupDid}>
+              <span>{t("contactRequestFrom", { name: request.name })}</span>
+              <AcceptInviteButton
+                groupDid={request.groupDid}
+                onAcceptedInvite={onAcceptedInvite}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {notificationsLoading ? (
-        <ListPlaceholder label="Loading notifications…" />
-      ) : notifications.length === 0 && invites.length === 0 ? (
-        <p className="muted">No recent moments.</p>
+        <ListPlaceholder label={t("loadingNotifications")} />
+      ) : empty ? (
+        <p className="muted">{t("noNotifications")}</p>
       ) : (
         <ul className="settings-list">
-          {notifications.map((moment) => (
-            <li key={moment.id}>
-              {moment.author} posted in {moment.groupName}
-            </li>
+          {(notices.filter((item) => item.kind === "moment").length > 0
+            ? notices.filter((item) => item.kind === "moment")
+            : notifications.map((moment) => ({
+                id: moment.id,
+                title: moment.author,
+                preview: t("postedIn", { author: moment.author, group: moment.groupName }),
+              }))
+          ).map((item) => (
+            <li key={item.id}>{item.preview}</li>
           ))}
         </ul>
       )}

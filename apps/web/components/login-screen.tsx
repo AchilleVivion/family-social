@@ -2,24 +2,28 @@
 
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-
-function authErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-  if (code === "access_denied") return "Sign-in was cancelled.";
-  if (code === "missing_code") return "Sign-in did not return an authorization code.";
-  return "Sign-in failed. Try again with your Atmosphere handle.";
-}
+import { usePreferences } from "@/components/preferences";
 
 export function LoginScreen({
   error,
 }: Readonly<{
   error?: string | null;
 }>) {
+  const { t } = usePreferences();
   const searchParams = useSearchParams();
   const [handle, setHandle] = useState("");
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(error ?? null);
-  const visibleError = formError ?? authErrorMessage(searchParams.get("auth_error"));
+  const code = searchParams.get("auth_error");
+  const authError =
+    code === "access_denied"
+      ? t("signInCancelled")
+      : code === "missing_code"
+        ? t("signInMissingCode")
+        : code
+          ? t("signInFailed")
+          : null;
+  const visibleError = formError ?? authError;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,11 +40,11 @@ export function LoginScreen({
         error?: string;
       };
       if (!response.ok || !data.authorizeUrl) {
-        throw new Error(data.error || "Could not start sign-in.");
+        throw new Error(data.error || t("couldNotStartSignIn"));
       }
       window.location.assign(data.authorizeUrl);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not start sign-in.");
+      setFormError(err instanceof Error ? err.message : t("couldNotStartSignIn"));
       setPending(false);
     }
   }
@@ -48,14 +52,11 @@ export function LoginScreen({
   return (
     <main className="login-screen">
       <section className="login-card">
-        <p className="brand-kicker">Private family circle</p>
+        <p className="brand-kicker">{t("privateCircle")}</p>
         <h1>FamilySocial</h1>
-        <p>
-          Sign in with your Atmosphere or Bluesky handle. Your account stays on
-          your public PDS; this app does not keep family posts on our server.
-        </p>
+        <p>{t("signInHelp")}</p>
         <form onSubmit={onSubmit}>
-          <label htmlFor="oauth-handle">Handle</label>
+          <label htmlFor="oauth-handle">{t("handleField")}</label>
           <input
             id="oauth-handle"
             name="handle"
@@ -71,12 +72,10 @@ export function LoginScreen({
             </p>
           ) : null}
           <button type="submit" disabled={pending || !handle.trim()}>
-            {pending ? "Continuing…" : "Sign in with Atmosphere"}
+            {pending ? t("continuing") : t("signIn")}
           </button>
         </form>
-        <p className="muted login-hint">
-          Local sign-in uses <code>http://127.0.0.1:3000</code>, not localhost.
-        </p>
+        <p className="muted login-hint">{t("localSignIn")}</p>
       </section>
     </main>
   );

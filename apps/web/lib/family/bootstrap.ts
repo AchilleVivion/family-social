@@ -3,11 +3,12 @@ import { requireGroupHostUrl } from "./host";
 import { getActorSelf, loadMembershipGroups } from "./groups";
 import {
   conversationsFromGroups,
-  listContacts,
   listFamilyMembersAsContacts,
 } from "./chat";
 import { listContactChatConversations, redeemContactInvites } from "./contacts";
-import { listPendingInvites } from "./interactions";
+import { loadMessengerInbox } from "./inbox";
+import { listContactRequests, listPendingInvites } from "./interactions";
+import { applyConversationPrefs, listConversationPrefs } from "./prefs";
 import type { Conversation, FamilyBootstrap, FamilyInvite } from "./types";
 
 function uniqueContacts(conversations: Conversation[]): Conversation[] {
@@ -23,6 +24,17 @@ function uniqueContacts(conversations: Conversation[]): Conversation[] {
     unique.push(conversation);
   }
   return unique;
+}
+
+function sortByLastMessage(conversations: Conversation[]): Conversation[] {
+  return [...conversations].sort((left, right) => {
+    const leftAt = left.lastMessageAt ?? "";
+    const rightAt = right.lastMessageAt ?? "";
+    if (leftAt === rightAt) return left.name.localeCompare(right.name);
+    if (!leftAt) return 1;
+    if (!rightAt) return -1;
+    return rightAt.localeCompare(leftAt);
+  });
 }
 
 export async function loadBootstrap(session: MemberSession): Promise<FamilyBootstrap> {
@@ -52,15 +64,40 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
     inviteCodeRequired = true;
   }
 
-  const contacts = await listContacts(session);
   const memberContacts = await listFamilyMembersAsContacts(session, groups);
   const chatContacts = await listContactChatConversations(session);
-  const conversations = uniqueContacts([
+  let conversations = uniqueContacts([
     ...conversationsFromGroups(groups),
     ...memberContacts,
     ...chatContacts,
-    ...contacts.conversations,
   ]);
+
+  try {
+    const prefs = await listConversationPrefs(session);
+    conversations = applyConversationPrefs(conversations, prefs);
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Could not read conversation names: ${error.message}`
+        : "Could not read conversation names.",
+    );
+  }
+
+  try {
+    const inbox = await loadMessengerInbox(session);
+    const lastByChat = new Map(inbox.items.map((item) => [item.chatId, item.createdAt]));
+    conversations = conversations.map((conversation) => ({
+      ...conversation,
+      lastMessageAt: lastByChat.get(conversation.id),
+    }));
+    blockers.push(...inbox.blockers);
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Could not read recent messages: ${error.message}`
+        : "Could not read recent messages.",
+    );
+  }
 
   let invites: FamilyInvite[] = [];
   try {
@@ -73,12 +110,24 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
     );
   }
 
+  let contactRequests: FamilyBootstrap["contactRequests"] = [];
+  try {
+    contactRequests = await listContactRequests(session);
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? `Could not read contact requests: ${error.message}`
+        : "Could not read contact requests.",
+    );
+  }
+
   return {
     groups,
-    conversations,
+    conversations: sortByLastMessage(conversations),
     invites,
+    contactRequests,
     canCreateGroup,
     inviteCodeRequired,
-    blockers: [...blockers, ...contacts.blockers],
+    blockers,
   };
 }

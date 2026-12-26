@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { PreferencesProvider } from "@/components/preferences";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "FamilySocial",
-  description: "Private family moments and messenger on Atmosphere Groups",
+  description: "Private family moments and messages on Atmosphere Groups",
 };
 
 export const viewport: Viewport = {
@@ -16,7 +17,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <PreferencesProvider>{children}</PreferencesProvider>
+      </body>
     </html>
   );
 }
