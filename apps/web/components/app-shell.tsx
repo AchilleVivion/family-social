@@ -567,25 +567,6 @@ export function AppShell() {
     void deliverMessage(chatId, message.id, message.text);
   }
 
-  async function shareMoment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedGroup) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    data.set("group", selectedGroup.did);
-    data.set("caption", caption);
-    try {
-      await readJson(await fetch("/api/family/feed", { method: "POST", body: data }));
-      setCaption("");
-      form.reset();
-      await refreshFeed(selectedGroup.did);
-    } catch (error) {
-      setFeedBlockers([
-        error instanceof Error ? error.message : "Could not share that moment.",
-      ]);
-    }
-  }
-
   if (sessionStatus === "loading") {
     return (
       <main className="login-screen">
