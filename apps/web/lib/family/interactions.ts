@@ -43,7 +43,7 @@ async function readyFamileoGroup(session: MemberSession, groupDid: string) {
   await requireMembership(session, groupDid);
   const groups = await loadMembershipGroups(session);
   const group = groups.find((item) => item.did === groupDid);
-  if (!group || group.kind !== "famileo") {
+  if (group?.kind !== "famileo") {
     throw new Error("That Famileo group is not in your membership list.");
   }
   const ensured = await ensureGroupSpaces(session, group);

@@ -61,13 +61,11 @@ function ModalDialog({
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
+    node.setAttribute("closedby", "any");
     if (!node.open) node.showModal();
-    const onCancel = (event: Event) => {
-      event.preventDefault();
-      onClose();
-    };
-    node.addEventListener("cancel", onCancel);
-    return () => node.removeEventListener("cancel", onCancel);
+    const onDialogClose = () => onClose();
+    node.addEventListener("close", onDialogClose);
+    return () => node.removeEventListener("close", onDialogClose);
   }, [onClose]);
 
   return (
@@ -77,9 +75,6 @@ function ModalDialog({
       aria-labelledby={labelledBy}
       aria-label={label}
       data-testid={testId}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
     >
       {children}
     </dialog>
@@ -541,7 +536,8 @@ export function MomentCard({
             </button>
           ))}
           {pickerOpen ? (
-            <div className="emoji-picker" role="group" aria-label="Choose a reaction">
+            <fieldset className="emoji-picker">
+              <legend className="sr-only">Choose a reaction</legend>
               {REACTION_CHOICES.map((emoji) => (
                 <button
                   key={emoji}
@@ -554,7 +550,7 @@ export function MomentCard({
                   {emoji}
                 </button>
               ))}
-            </div>
+            </fieldset>
           ) : null}
         </div>
         <button
