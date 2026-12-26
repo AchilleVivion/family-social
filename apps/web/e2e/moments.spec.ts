@@ -192,7 +192,7 @@ test("desktop moments feed supports members, share, react, comments, photo, and 
   await page.getByRole("dialog", { name: "Share a moment" }).getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "React" }).click();
-  await page.getByRole("listbox", { name: "Choose a reaction" }).getByRole("button", { name: "😂" }).click();
+  await page.getByRole("group", { name: "Choose a reaction" }).getByRole("button", { name: "😂" }).click();
 
   await page.getByTestId("moment-card").locator(".moment-open").click();
   await expect(page.getByTestId("moment-modal")).toBeVisible();

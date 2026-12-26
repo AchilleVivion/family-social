@@ -47,7 +47,7 @@ async function readyFamileoGroup(session: MemberSession, groupDid: string) {
     throw new Error("That Famileo group is not in your membership list.");
   }
   const ensured = await ensureGroupSpaces(session, group);
-  if (!ensured.group.momentsSpace) {
+  if (!ensured.group?.momentsSpace) {
     throw new Error(
       ensured.blockers[0] || "This group has no moments Space.",
     );
@@ -136,8 +136,7 @@ export async function acceptGroupInvite(
   groupDid: string,
 ): Promise<void> {
   const invites = await listActorInvites(session);
-  const match = invites.find((invite) => invite.did === groupDid);
-  if (!match) {
+  if (!invites.some((invite) => invite.did === groupDid)) {
     throw new Error("That invite is no longer waiting.");
   }
   const result = await requestJoinGroup(session, groupDid);

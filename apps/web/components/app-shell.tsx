@@ -615,10 +615,12 @@ function CenterPane({
   const [openMoment, setOpenMoment] = useState<OpenMoment | null>(null);
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const liveMoment =
-    openMoment && feed.find((item) => item.id === openMoment.moment.id)
-      ? { ...openMoment, moment: feed.find((item) => item.id === openMoment.moment.id) as Moment }
-      : openMoment;
+  const liveItem = openMoment
+    ? feed.find((item) => item.id === openMoment.moment.id)
+    : undefined;
+  const liveMoment = openMoment
+    ? { ...openMoment, moment: liveItem ?? openMoment.moment }
+    : null;
 
   async function refreshNow() {
     setRefreshing(true);

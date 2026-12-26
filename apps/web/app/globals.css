@@ -776,8 +776,8 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgb(255 255 255 / 16%);
-  color: white;
+  background: var(--purple-deep);
+  color: var(--on-purple);
   font-size: 1.15rem;
 }
 
@@ -854,34 +854,56 @@ textarea:focus-visible {
   text-align: center;
 }
 
-.modal-backdrop,
+.modal-card,
 .lightbox {
-  position: fixed;
-  inset: 0;
-  background: rgb(27 20 48 / 45%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  border: 0;
+  margin: auto;
   z-index: 40;
 }
 
-.lightbox {
-  background: rgb(10 8 18 / 88%);
-  z-index: 50;
-}
-
 .modal-card {
-  width: min(32rem, 100%);
+  width: min(32rem, calc(100% - 2rem));
   max-height: min(90dvh, 44rem);
   overflow: auto;
   background: var(--surface);
   color: var(--ink);
   border-radius: 1rem;
   padding: 1rem;
+  box-shadow: var(--shadow);
+}
+
+.modal-card[open] {
   display: grid;
   gap: 0.75rem;
-  box-shadow: var(--shadow);
+}
+
+.modal-card::backdrop {
+  background: rgb(27 20 48 / 45%);
+}
+
+.lightbox {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.lightbox[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox::backdrop {
+  background: rgb(10 8 18 / 88%);
+}
+
+.share-form {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .modal-head {
@@ -925,15 +947,19 @@ textarea:focus-visible {
 
 .invite-panel,
 .invite-handle,
+.share-form,
 .comment-composer,
-.modal-card label {
+.modal-card label,
+.share-form label {
   display: grid;
   gap: 0.4rem;
 }
 
 .invite-handle input,
 .modal-card textarea,
-.modal-card input[type="file"] {
+.share-form textarea,
+.modal-card input[type="file"],
+.share-form input[type="file"] {
   min-height: 2.4rem;
   border: 1px solid var(--line);
   border-radius: 0.7rem;
@@ -944,6 +970,7 @@ textarea:focus-visible {
 .invite-contacts button,
 .comment-composer button,
 .modal-card > button,
+.share-form > button,
 .settings-list button {
   min-height: 2.4rem;
   border: 0;
@@ -978,6 +1005,9 @@ textarea:focus-visible {
   justify-content: center;
   touch-action: none;
   cursor: grab;
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .lightbox-stage img {

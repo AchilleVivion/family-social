@@ -4,8 +4,10 @@ import {
   useEffect,
   useRef,
   useState,
-  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type SubmitEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { initialsFromName } from "@/lib/family/time";
@@ -37,6 +39,51 @@ async function readJson<T>(response: Response): Promise<T> {
     throw new Error(data.error || "Request failed.");
   }
   return data;
+}
+
+function ModalDialog({
+  labelledBy,
+  label,
+  className,
+  testId,
+  onClose,
+  children,
+}: Readonly<{
+  labelledBy?: string;
+  label?: string;
+  className: string;
+  testId?: string;
+  onClose: () => void;
+  children: ReactNode;
+}>) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (!node.open) node.showModal();
+    const onCancel = (event: Event) => {
+      event.preventDefault();
+      onClose();
+    };
+    node.addEventListener("cancel", onCancel);
+    return () => node.removeEventListener("cancel", onCancel);
+  }, [onClose]);
+
+  return (
+    <dialog
+      ref={ref}
+      className={className}
+      aria-labelledby={labelledBy}
+      aria-label={label}
+      data-testid={testId}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
 }
 
 export function MembersModal({
@@ -103,78 +150,69 @@ export function MembersModal({
   );
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="members-heading"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="modal-head">
-          <h2 id="members-heading">{group.name} members</h2>
-          <button type="button" className="modal-close" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        {error ? <p className="login-error">{error}</p> : null}
-        <ul className="member-list" data-testid="member-list">
-          {members.map((member) => (
-            <li key={member.did}>
-              {initialsAvatar(initialsFromName(member.handle), "ink")}
-              <span>
-                <strong>@{member.handle.replace(/^@/, "")}</strong>
-                {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {canInvite ? (
-          <div className="invite-panel">
-            <h3>Invite a member</h3>
-            {inviteContacts.length > 0 ? (
-              <ul className="invite-contacts">
-                {inviteContacts.map((contact) => (
-                  <li key={contact.id}>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => void invite(contact.handle || contact.did || "")}
-                    >
-                      Invite {contact.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">No contacts left to invite from the messenger list.</p>
-            )}
-            <form
-              className="invite-handle"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (handle.trim()) void invite(handle.trim());
-              }}
-            >
-              <label>
-                Bluesky handle
-                <input
-                  value={handle}
-                  onChange={(event) => setHandle(event.target.value)}
-                  placeholder="name.bsky.social"
-                />
-              </label>
-              <button type="submit" disabled={pending || !handle.trim()}>
-                {pending ? "Inviting…" : "Invite handle"}
-              </button>
-            </form>
-            {status ? <p className="muted">{status}</p> : null}
-          </div>
-        ) : (
-          <p className="muted">Only a group administrator can invite members.</p>
-        )}
-      </div>
-    </div>
+    <ModalDialog className="modal-card" labelledBy="members-heading" onClose={onClose}>
+      <header className="modal-head">
+        <h2 id="members-heading">{group.name} members</h2>
+        <button type="button" className="modal-close" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      {error ? <p className="login-error">{error}</p> : null}
+      <ul className="member-list" data-testid="member-list">
+        {members.map((member) => (
+          <li key={member.did}>
+            {initialsAvatar(initialsFromName(member.handle), "ink")}
+            <span>
+              <strong>@{member.handle.replace(/^@/, "")}</strong>
+              {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {canInvite ? (
+        <div className="invite-panel">
+          <h3>Invite a member</h3>
+          {inviteContacts.length > 0 ? (
+            <ul className="invite-contacts">
+              {inviteContacts.map((contact) => (
+                <li key={contact.id}>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void invite(contact.handle || contact.did || "")}
+                  >
+                    Invite {contact.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No contacts left to invite from the messenger list.</p>
+          )}
+          <form
+            className="invite-handle"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (handle.trim()) void invite(handle.trim());
+            }}
+          >
+            <label htmlFor="invite-handle">Bluesky handle</label>
+            <input
+              id="invite-handle"
+              value={handle}
+              onChange={(event) => setHandle(event.target.value)}
+              placeholder="name.bsky.social"
+            />
+            <button type="submit" disabled={pending || !handle.trim()}>
+              {pending ? "Inviting…" : "Invite handle"}
+            </button>
+          </form>
+          {status ? <p className="muted">{status}</p> : null}
+        </div>
+      ) : (
+        <p className="muted">Only a group administrator can invite members.</p>
+      )}
+    </ModalDialog>
   );
 }
 
@@ -201,7 +239,7 @@ export function ShareMomentModal({
     setPhoto(file);
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!caption.trim() && !photo) {
       setError("Write a caption or add a photo.");
@@ -225,15 +263,8 @@ export function ShareMomentModal({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <form
-        className="modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="share-heading"
-        onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => void onSubmit(event)}
-      >
+    <ModalDialog className="modal-card" labelledBy="share-heading" onClose={onClose}>
+      <form className="share-form" onSubmit={(event) => void onSubmit(event)}>
         <header className="modal-head">
           <h2 id="share-heading">Share a moment</h2>
           <button type="button" className="modal-close" onClick={onClose}>
@@ -241,32 +272,32 @@ export function ShareMomentModal({
           </button>
         </header>
         {error ? <p className="login-error">{error}</p> : null}
-        <label>
-          Moment
-          <textarea
-            rows={3}
-            value={caption}
-            onChange={(event) => setCaption(event.target.value)}
-            placeholder={`Share a moment in ${group.name}`}
-          />
-        </label>
-        <label className="photo-picker">
+        <label htmlFor="moment-caption">Moment</label>
+        <textarea
+          id="moment-caption"
+          rows={3}
+          value={caption}
+          onChange={(event) => setCaption(event.target.value)}
+          placeholder={`Share a moment in ${group.name}`}
+        />
+        <label className="photo-picker" htmlFor="moment-photo">
           Add a photo
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)}
-          />
         </label>
+        <input
+          id="moment-photo"
+          type="file"
+          accept="image/*"
+          onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)}
+        />
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="share-preview" src={preview} alt="Photo preview" data-testid="photo-preview" />
+          <img className="share-preview" src={preview} alt="Preview" data-testid="photo-preview" />
         ) : null}
         <button type="submit" disabled={pending}>
           {pending ? "Sharing…" : "Post"}
         </button>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
 
@@ -283,17 +314,21 @@ export function PhotoLightbox({
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
-  function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setScale((current) => Math.min(4, Math.max(1, current + (event.deltaY < 0 ? 0.2 : -0.2))));
+  function zoomBy(delta: number) {
+    setScale((current) => Math.min(4, Math.max(1, current + delta)));
   }
 
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+  function onWheel(event: ReactWheelEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    zoomBy(event.deltaY < 0 ? 0.2 : -0.2);
+  }
+
+  function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y };
   }
 
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!drag.current) return;
     setOffset({
       x: drag.current.ox + event.clientX - drag.current.x,
@@ -305,26 +340,37 @@ export function PhotoLightbox({
     drag.current = null;
   }
 
+  function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    const step = 24;
+    if (event.key === "ArrowLeft") setOffset((current) => ({ ...current, x: current.x - step }));
+    if (event.key === "ArrowRight") setOffset((current) => ({ ...current, x: current.x + step }));
+    if (event.key === "ArrowUp") setOffset((current) => ({ ...current, y: current.y - step }));
+    if (event.key === "ArrowDown") setOffset((current) => ({ ...current, y: current.y + step }));
+    if (event.key === "+" || event.key === "=") zoomBy(0.2);
+    if (event.key === "-" || event.key === "_") zoomBy(-0.2);
+  }
+
   return (
-    <div
+    <ModalDialog
       className="lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Photo"
-      data-testid="photo-lightbox"
-      onClick={onClose}
+      label="Photo"
+      testId="photo-lightbox"
+      onClose={onClose}
     >
       <button type="button" className="modal-close lightbox-close" onClick={onClose}>
         Close
       </button>
-      <div
+      <button
+        type="button"
         className="lightbox-stage"
         data-testid="photo-lightbox-stage"
+        aria-label="Zoom and pan photo"
         onClick={(event) => event.stopPropagation()}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onKeyDown={onKeyDown}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -333,8 +379,8 @@ export function PhotoLightbox({
           draggable={false}
           style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
         />
-      </div>
-    </div>
+      </button>
+    </ModalDialog>
   );
 }
 
@@ -356,10 +402,12 @@ export function MomentModal({
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (focusComment) commentRef.current?.focus();
+    if (!focusComment) return;
+    const frame = window.requestAnimationFrame(() => commentRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
   }, [focusComment, moment.id]);
 
-  async function submitComment(event: FormEvent<HTMLFormElement>) {
+  async function submitComment(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = text.trim();
     if (!value) return;
@@ -379,60 +427,56 @@ export function MomentModal({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card moment-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="moment-heading"
-        data-testid="moment-modal"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="modal-head">
-          <h2 id="moment-heading">{moment.author}</h2>
-          <button type="button" className="modal-close" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        <p className="muted">{moment.when}</p>
-        {moment.photoUrl ? (
-          <button
-            type="button"
-            className="moment-photo-button"
-            onClick={() => onOpenPhoto(moment.photoUrl as string, moment.photoLabel)}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
-          </button>
-        ) : null}
-        <p>{moment.caption}</p>
-        {error ? <p className="login-error">{error}</p> : null}
-        <section className="comment-list" aria-label="Comments" data-testid="comment-list">
-          {moment.comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
-          {moment.comments.map((comment) => (
-            <article key={comment.id} className="comment-item">
-              <strong>{comment.author}</strong>
-              <small>{comment.when}</small>
-              <p>{comment.text}</p>
-            </article>
-          ))}
-        </section>
-        <form className="comment-composer" onSubmit={(event) => void submitComment(event)}>
-          <label className="sr-only" htmlFor="moment-comment">
-            Comment
-          </label>
-          <textarea
-            id="moment-comment"
-            ref={commentRef}
-            rows={2}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Write a comment"
-          />
-          <button type="submit">Comment</button>
-        </form>
-      </div>
-    </div>
+    <ModalDialog
+      className="modal-card moment-modal"
+      labelledBy="moment-heading"
+      testId="moment-modal"
+      onClose={onClose}
+    >
+      <header className="modal-head">
+        <h2 id="moment-heading">{moment.author}</h2>
+        <button type="button" className="modal-close" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      <p className="muted">{moment.when}</p>
+      {moment.photoUrl ? (
+        <button
+          type="button"
+          className="moment-photo-button"
+          onClick={() => onOpenPhoto(moment.photoUrl as string, moment.photoLabel)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="moment-photo-img" src={moment.photoUrl} alt={moment.photoLabel} />
+        </button>
+      ) : null}
+      <p>{moment.caption}</p>
+      {error ? <p className="login-error">{error}</p> : null}
+      <section className="comment-list" aria-label="Comments" data-testid="comment-list">
+        {moment.comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
+        {moment.comments.map((comment) => (
+          <article key={comment.id} className="comment-item">
+            <strong>{comment.author}</strong>
+            <small>{comment.when}</small>
+            <p>{comment.text}</p>
+          </article>
+        ))}
+      </section>
+      <form className="comment-composer" onSubmit={(event) => void submitComment(event)}>
+        <label className="sr-only" htmlFor="moment-comment">
+          Comment
+        </label>
+        <textarea
+          id="moment-comment"
+          ref={commentRef}
+          rows={2}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Write a comment"
+        />
+        <button type="submit">Comment</button>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -497,7 +541,7 @@ export function MomentCard({
             </button>
           ))}
           {pickerOpen ? (
-            <div className="emoji-picker" role="listbox" aria-label="Choose a reaction">
+            <div className="emoji-picker" role="group" aria-label="Choose a reaction">
               {REACTION_CHOICES.map((emoji) => (
                 <button
                   key={emoji}

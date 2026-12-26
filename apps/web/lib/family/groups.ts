@@ -136,7 +136,9 @@ export async function loadFamilyGroup(
     MESSENGER_SPACE_KEY,
   );
   const viewer = details.viewer ?? details.group.viewer;
-  const roles = (viewer?.roles ?? []).map((item) => item.role).filter(Boolean);
+  const roles = new Set(
+    (viewer?.roles ?? []).map((item) => item.role).filter(Boolean),
+  );
   const actions = viewer?.actions ?? [];
   return {
     did: basic.did,
@@ -147,9 +149,9 @@ export async function loadFamilyGroup(
     kind: classifyGroup({ description, momentsSpace, messengerSpace }),
     momentsSpace,
     messengerSpace,
-    viewerIsAdmin: roles.includes(ADMIN_ROLE) || actions.includes("group.configure"),
+    viewerIsAdmin: roles.has(ADMIN_ROLE) || actions.includes("group.configure"),
     viewerCanInvite:
-      roles.includes(ADMIN_ROLE) ||
+      roles.has(ADMIN_ROLE) ||
       actions.includes("invite") ||
       actions.includes("group.configure"),
   };
