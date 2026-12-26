@@ -1,61 +1,122 @@
 /**
- * ATProto OAuth stub for FamilySocial.
+ * ATProto OAuth for FamilySocial.
  *
- * MVP plan: personal-account OAuth → group-host checks roles for the family group.
- * Do not treat this module as a working client yet.
+ * Personal-account login against the member PDS / Bluesky authorization server.
+ * Group-host OAuth is a later step and is not used for sign-in.
  *
  * References:
  * - https://atproto.com/specs/oauth
  * - https://www.atmospheregroups.org/build/
- * - Group host OAuth: https://github.com/bluesky-social/group-host
  */
 
-export type AtprotoSession = {
-  did: string;
-  handle: string;
-  /** Access token for the member PDS — placeholder only */
+import { ATPROTO_SCOPE, getGroupHostUrl } from "@/lib/config";
+import {
+  clearOAuthCookies,
+  getOAuthClient,
+  readSavedSession,
+  writeSavedSession,
+} from "./client";
+import { normalizeHandleOrDid } from "./handle";
+import { resolveHandleForDid } from "./identity";
+import type { SignedInProfile } from "./session-data";
+
+export type AtprotoSession = SignedInProfile & {
+  /** Access token stays in the encrypted session cookie, never in page HTML. */
   accessToken?: string;
 };
 
-/**
- * TODO: Start ATProto OAuth (PAR / authorize) against the user’s PDS.
- * Return a redirect URL once client metadata and redirect URIs are registered.
- */
-export async function beginAtprotoOAuth(_opts: {
+export async function beginAtprotoOAuth(opts: {
   handleOrDid: string;
   redirectUri: string;
   state: string;
 }): Promise<{ authorizeUrl: string } | { error: string }> {
-  void _opts;
-  return {
-    error:
-      "ATProto OAuth is not wired yet. Configure client metadata and redirect URIs, then implement PAR + token exchange.",
-  };
+  const handleOrDid = normalizeHandleOrDid(opts.handleOrDid);
+  if (!handleOrDid) {
+    return { error: "Enter a valid Atmosphere or Bluesky handle." };
+  }
+
+  try {
+    const origin = new URL(opts.redirectUri).origin.replace(
+      "http://localhost",
+      "http://127.0.0.1",
+    );
+    const client = await getOAuthClient(origin);
+    const authorizeUrl = await client.authorize(handleOrDid, {
+      scope: ATPROTO_SCOPE,
+      state: opts.state,
+    });
+    return { authorizeUrl: authorizeUrl.toString() };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not start ATProto OAuth for that handle.",
+    };
+  }
 }
 
-/**
- * TODO: Handle OAuth callback — exchange code, store session (encrypted cookie / server store).
- */
-export async function completeAtprotoOAuth(_opts: {
-  code: string;
-  state: string;
+export async function completeAtprotoOAuth(opts: {
+  params: URLSearchParams;
+  origin: string;
 }): Promise<AtprotoSession | { error: string }> {
-  void _opts;
-  return {
-    error: "ATProto OAuth callback is not implemented yet.",
-  };
+  try {
+    const client = await getOAuthClient(opts.origin);
+    const { session } = await client.callback(opts.params);
+    const handle =
+      (await resolveHandleForDid(session.did)) ??
+      normalizeHandleOrDid(opts.params.get("login_hint") ?? "") ??
+      session.did;
+    const saved = await readSavedSession();
+    if (saved) {
+      await writeSavedSession({ ...saved, did: session.did, handle });
+    }
+    return { did: session.did, handle };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "ATProto OAuth callback failed.",
+    };
+  }
+}
+
+export async function getSignedInProfile(): Promise<SignedInProfile | null> {
+  const saved = await readSavedSession();
+  if (!saved?.did || !saved.handle) return null;
+  return { did: saved.did, handle: saved.handle };
+}
+
+export async function signOutAtproto(): Promise<void> {
+  const saved = await readSavedSession();
+  if (saved?.did) {
+    try {
+      const origin = process.env.NEXT_PUBLIC_APP_URL
+        ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin
+        : "http://127.0.0.1:3000";
+      const client = await getOAuthClient(origin);
+      await client.revoke(saved.did);
+    } catch {
+      // Cookie clearing still signs the browser out.
+    }
+  }
+  await clearOAuthCookies();
 }
 
 /**
- * TODO: After personal sign-in, request group-scoped permissions at NEXT_PUBLIC_GROUP_HOST_URL.
+ * Group OAuth stays unwired. Personal login does not use the group console.
+ * Host URL: NEXT_PUBLIC_GROUP_HOST_URL, else NEXT_PUBLIC_GROUP_HOST_URL_DEV.
  */
 export async function beginGroupOAuth(_opts: {
   groupHostUrl: string;
   memberDid: string;
 }): Promise<{ authorizeUrl: string } | { error: string }> {
   void _opts;
+  const host = getGroupHostUrl();
   return {
-    error:
-      "Group OAuth against group-host is not wired yet. Deploy group-host and set NEXT_PUBLIC_GROUP_HOST_URL.",
+    error: host
+      ? "Group OAuth against group-host is not wired yet."
+      : "Group OAuth against group-host is not wired yet. Deploy group-host and set NEXT_PUBLIC_GROUP_HOST_URL_DEV or NEXT_PUBLIC_GROUP_HOST_URL.",
   };
 }

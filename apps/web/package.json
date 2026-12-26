@@ -12,6 +12,7 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
+    "@atproto/oauth-client-node": "^0.7.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

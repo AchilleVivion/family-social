@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -8,6 +9,8 @@ import {
   type RefObject,
   type SubmitEvent,
 } from "react";
+import { LoginScreen } from "@/components/login-screen";
+import { initialsFromHandle } from "@/lib/atproto/handle";
 import {
   conversationById,
   conversations,
@@ -16,13 +19,17 @@ import {
   groups,
   momentsForGroup,
   seededThreads,
-  signedInUser,
   type ChatId,
   type ChatMessage,
   type Conversation,
   type GroupId,
   type MenuId,
 } from "@/lib/placeholder/family";
+
+type SignedInProfile = {
+  did: string;
+  handle: string;
+};
 
 type PhonePane = "groups" | "moments" | "messages";
 
@@ -63,6 +70,10 @@ function paneClass(base: string, active: boolean, extra = "") {
 }
 
 export function AppShell() {
+  const [sessionStatus, setSessionStatus] = useState<"loading" | "in" | "out">(
+    "loading",
+  );
+  const [profile, setProfile] = useState<SignedInProfile | null>(null);
   const [groupId, setGroupId] = useState<GroupId>("family");
   const [chatId, setChatId] = useState<ChatId>("chat-family");
   const [chatOpen, setChatOpen] = useState(false);
@@ -70,6 +81,31 @@ export function AppShell() {
   const [phonePane, setPhonePane] = useState<PhonePane>("moments");
   const [drafts, setDrafts] = useState(emptyDrafts);
   const [threads, setThreads] = useState(seededThreads);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/session")
+      .then(async (response) => {
+        const data = (await response.json()) as {
+          signedIn?: boolean;
+          did?: string;
+          handle?: string;
+        };
+        if (cancelled) return;
+        if (data.signedIn && data.did && data.handle) {
+          setProfile({ did: data.did, handle: data.handle });
+          setSessionStatus("in");
+          return;
+        }
+        setSessionStatus("out");
+      })
+      .catch(() => {
+        if (!cancelled) setSessionStatus("out");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const group = groupById(groupId);
   const conversation = conversationById(chatId);
@@ -115,8 +151,8 @@ export function AppShell() {
     const next: ChatMessage = {
       id: `local-${chatId}-${thread.length + 1}`,
       chatId,
-      author: signedInUser.displayName,
-      initials: signedInUser.initials,
+      author: profile?.handle ?? "You",
+      initials: initialsFromHandle(profile?.handle ?? "you"),
       text,
       when: "Now",
       mine: true,
@@ -126,6 +162,22 @@ export function AppShell() {
       [chatId]: [...current[chatId], next],
     }));
     setDrafts((current) => ({ ...current, [chatId]: "" }));
+  }
+
+  if (sessionStatus === "loading") {
+    return (
+      <main className="login-screen">
+        <p className="muted">Checking sign-in…</p>
+      </main>
+    );
+  }
+
+  if (sessionStatus === "out" || !profile) {
+    return (
+      <Suspense fallback={<main className="login-screen">Loading sign-in…</main>}>
+        <LoginScreen />
+      </Suspense>
+    );
   }
 
   return (
@@ -143,9 +195,14 @@ export function AppShell() {
           menuId={menuId}
           groupId={groupId}
           groupName={group.name}
+          profile={profile}
           leftScrollRef={leftScrollRef}
           onOpenMenu={openMenu}
           onSelectGroup={selectGroup}
+          onSignedOut={() => {
+            setProfile(null);
+            setSessionStatus("out");
+          }}
         />
         <CenterPane
           phonePane={phonePane}
@@ -153,6 +210,7 @@ export function AppShell() {
           group={group}
           feed={feed}
           feedRef={feedRef}
+          profile={profile}
         />
         <MessengerPane
           phonePane={phonePane}
@@ -192,18 +250,27 @@ function LeftPane({
   menuId,
   groupId,
   groupName,
+  profile,
   leftScrollRef,
   onOpenMenu,
   onSelectGroup,
+  onSignedOut,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
   groupId: GroupId;
   groupName: string;
+  profile: SignedInProfile;
   leftScrollRef: RefObject<HTMLDivElement | null>;
   onOpenMenu: (next: MenuId) => void;
   onSelectGroup: (next: GroupId) => void;
+  onSignedOut: () => void;
 }>) {
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    onSignedOut();
+  }
+
   return (
     <aside
       className={paneClass("pane pane-left", phonePane === "groups")}
@@ -214,12 +281,15 @@ function LeftPane({
           <p className="brand-kicker">Private family circle</p>
           <h1>FamilySocial</h1>
           <p className="signed-in">
-            {initialsAvatar(signedInUser.initials)}
+            {initialsAvatar(initialsFromHandle(profile.handle))}
             <span>
-              <strong>{signedInUser.displayName}</strong>
-              <small>@{signedInUser.handle}</small>
+              <strong>@{profile.handle}</strong>
+              <small>Signed in with Atmosphere</small>
             </span>
           </p>
+          <button type="button" className="sign-out" onClick={() => void signOut()}>
+            Sign out
+          </button>
         </div>
 
         <nav className="menu-nav" aria-label="App menu">
@@ -238,7 +308,11 @@ function LeftPane({
 
         {menuId !== "moments" ? (
           <section className="phone-menu-detail" aria-live="polite">
-            <CenterContent menuId={menuId} groupName={groupName} />
+            <CenterContent
+              menuId={menuId}
+              groupName={groupName}
+              profile={profile}
+            />
           </section>
         ) : null}
 
@@ -273,12 +347,14 @@ function CenterPane({
   group,
   feed,
   feedRef,
+  profile,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
   group: ReturnType<typeof groupById>;
   feed: ReturnType<typeof momentsForGroup>;
   feedRef: RefObject<HTMLDivElement | null>;
+  profile: SignedInProfile;
 }>) {
   return (
     <main className={paneClass("pane pane-center", phonePane === "moments")}>
@@ -322,7 +398,11 @@ function CenterPane({
           </>
         ) : (
           <div className="desktop-menu-detail">
-            <CenterContent menuId={menuId} groupName={group.name} />
+            <CenterContent
+              menuId={menuId}
+              groupName={group.name}
+              profile={profile}
+            />
           </div>
         )}
       </div>
@@ -488,22 +568,25 @@ function PhoneTabs({
 function CenterContent({
   menuId,
   groupName,
+  profile,
 }: Readonly<{
   menuId: MenuId;
   groupName: string;
+  profile: SignedInProfile;
 }>) {
   if (menuId === "profile") {
     return (
       <section className="detail-card">
         <h2>Profile</h2>
-        <p>
-          {signedInUser.displayName} is signed in as a placeholder. ATProto
-          OAuth will replace this later.
-        </p>
+        <p>Signed in with your Atmosphere account. Groups and posts stay placeholders for now.</p>
         <dl>
           <div>
             <dt>Handle</dt>
-            <dd>@{signedInUser.handle}</dd>
+            <dd>@{profile.handle}</dd>
+          </div>
+          <div>
+            <dt>DID</dt>
+            <dd>{profile.did}</dd>
           </div>
           <div>
             <dt>Feed group</dt>

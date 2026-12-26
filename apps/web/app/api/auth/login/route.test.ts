@@ -39,9 +39,9 @@ describe("POST /api/auth/login", () => {
     });
   });
 
-  it("returns 501 when OAuth stub is not wired", async () => {
+  it("returns 400 when OAuth cannot start", async () => {
     vi.mocked(beginAtprotoOAuth).mockResolvedValue({
-      error: "ATProto OAuth is not wired yet.",
+      error: "Enter a valid Atmosphere or Bluesky handle.",
     });
 
     const response = await POST(
@@ -52,10 +52,9 @@ describe("POST /api/auth/login", () => {
       }),
     );
 
-    expect(response.status).toBe(501);
+    expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
       ok: false,
-      todo: true,
     });
     expect(beginAtprotoOAuth).toHaveBeenCalledWith(
       expect.objectContaining({ handleOrDid: "alice.test" }),

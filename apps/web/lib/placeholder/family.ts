@@ -1,6 +1,6 @@
 /**
  * Placeholder family content for the front model.
- * No ATProto OAuth, group-host, or messenger backend is wired yet.
+ * Personal ATProto OAuth is wired; groups, feed, and messenger stay local samples.
  */
 
 export type GroupId = "family" | "maternal" | "paternal";
@@ -18,12 +18,6 @@ export type ChatId =
 export type ChatKind = "famileo-group" | "messenger-group" | "contact";
 
 export type MenuId = "moments" | "profile" | "settings" | "notifications";
-
-export type PlaceholderUser = {
-  displayName: string;
-  handle: string;
-  initials: string;
-};
 
 export type PlaceholderGroup = {
   id: GroupId;
@@ -60,12 +54,6 @@ export type ChatMessage = {
   text: string;
   when: string;
   mine: boolean;
-};
-
-export const signedInUser: PlaceholderUser = {
-  displayName: "Alex Rivera",
-  handle: "alex.family",
-  initials: "AR",
 };
 
 function group(

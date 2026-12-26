@@ -12,63 +12,46 @@ describe("GET /api/auth/callback", () => {
     vi.resetAllMocks();
   });
 
-  it("returns 400 when provider returns an error", async () => {
+  it("redirects home when the provider returns an error", async () => {
     const response = await GET(
-      new Request("http://localhost:3000/api/auth/callback?error=access_denied"),
+      new Request("http://127.0.0.1:3000/api/auth/callback?error=access_denied"),
     );
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      ok: false,
-      error: "access_denied",
-    });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("auth_error=access_denied");
   });
 
-  it("returns 400 when code or state is missing", async () => {
+  it("redirects home when code or state is missing", async () => {
     const response = await GET(
-      new Request("http://localhost:3000/api/auth/callback?code=abc"),
+      new Request("http://127.0.0.1:3000/api/auth/callback?code=abc"),
     );
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({
-      ok: false,
-      todo: true,
-    });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("auth_error=missing_code");
   });
 
-  it("returns 501 when OAuth stub is not implemented", async () => {
+  it("redirects home when callback exchange fails", async () => {
     vi.mocked(completeAtprotoOAuth).mockResolvedValue({
-      error: "ATProto OAuth callback is not implemented yet.",
+      error: "ATProto OAuth callback failed.",
     });
 
     const response = await GET(
-      new Request(
-        "http://localhost:3000/api/auth/callback?code=abc&state=xyz",
-      ),
+      new Request("http://127.0.0.1:3000/api/auth/callback?code=abc&state=xyz"),
     );
 
-    expect(response.status).toBe(501);
-    await expect(response.json()).resolves.toMatchObject({
-      ok: false,
-      todo: true,
-    });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("auth_error=login_failed");
   });
 
-  it("returns session when callback succeeds", async () => {
+  it("redirects home when callback succeeds", async () => {
     vi.mocked(completeAtprotoOAuth).mockResolvedValue({
       did: "did:plc:example",
       handle: "alice.test",
     });
 
     const response = await GET(
-      new Request(
-        "http://localhost:3000/api/auth/callback?code=abc&state=xyz",
-      ),
+      new Request("http://127.0.0.1:3000/api/auth/callback?code=abc&state=xyz"),
     );
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      ok: true,
-      did: "did:plc:example",
-      handle: "alice.test",
-    });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://127.0.0.1:3000/");
   });
 });

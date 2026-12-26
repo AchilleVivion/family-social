@@ -30,6 +30,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  allowedDevOrigins: ["127.0.0.1"],
+  serverExternalPackages: [
+    "@atproto/oauth-client-node",
+    "@atproto/oauth-client",
+    "@atproto/jwk-jose",
+  ],
   turbopack: {
     rules: {
       "*.css": {
