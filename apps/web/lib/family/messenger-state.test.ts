@@ -8,7 +8,9 @@ import {
   markMessageStatus,
   mergeServerThread,
   optimisticMessage,
+  messagesForChat,
   rememberThread,
+  threadNeedsLoad,
   visibleThread,
 } from "./messenger-state";
 import type { ChatMessage, InboxItem } from "./types";
@@ -52,6 +54,27 @@ describe("messenger cache and stale feed", () => {
     expect(visibleThread(cache, "group:family", true).messages).toEqual([family]);
     expect(visibleThread(cache, "group:cousins", true)).toEqual(emptyThread());
     expect(visibleThread(cache, "group:family", false)).toEqual(emptyThread());
+  });
+
+  it("never shows another conversation's messages from a mismatched cache entry", () => {
+    const cache = rememberThread({}, "group:cousins", {
+      messages: [family, cousins],
+      blockers: [],
+    });
+    expect(visibleThread(cache, "group:cousins", true).messages).toEqual([cousins]);
+    expect(messagesForChat([family, cousins], "group:family")).toEqual([family]);
+  });
+
+  it("asks for a loading placeholder only for the open uncached conversation", () => {
+    const cache = rememberThread({}, "group:family", {
+      messages: [family],
+      blockers: [],
+    });
+    expect(threadNeedsLoad(cache, "group:family", true, null)).toBe(false);
+    expect(threadNeedsLoad(cache, "group:cousins", true, "group:cousins")).toBe(true);
+    expect(threadNeedsLoad(cache, "group:cousins", true, null)).toBe(true);
+    expect(threadNeedsLoad(cache, "group:cousins", false, "group:cousins")).toBe(false);
+    expect(threadNeedsLoad(cache, "group:family", true, "group:cousins")).toBe(false);
   });
 
   it("treats a late response for another conversation as stale", () => {

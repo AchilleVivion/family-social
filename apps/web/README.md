@@ -48,4 +48,5 @@ Creating a group needs a founder account or a redeemed invite code (`describeSer
 - Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`.
 - Messenger: Famileo group chats and messenger-only groups (`FamilySocial messenger-only group` in the group description) read and write `social.kinspaces.chat.message` in that group's messenger Space. Contacts are follows and family members. Each contact pair gets its own two-person group (`FamilySocial contact chat` plus both DIDs) and messenger Space. Those contact groups stay off the Famileo list.
 - Live messenger updates use a short Server-Sent Events stream (`/api/family/messages/live`) that re-reads member Spaces. Vercel closes the stream at the function duration limit; the browser reconnects, and `/api/family/messages/inbox` is the fallback poll. Message bodies are not stored on this server.
+- Opening or leaving a chat clears the visible feed immediately. The next chat shows its cached messages, or a loading animation for that chat only.
 - A user who is not in a group cannot load that group's feed, messages, or photo blobs.

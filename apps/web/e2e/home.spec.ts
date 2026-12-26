@@ -67,6 +67,18 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
             name: "Priya",
             did: "did:plc:priya",
           },
+          {
+            id: "contact:did:plc:chichou1",
+            kind: "contact",
+            name: "testchichou1",
+            did: "did:plc:chichou1",
+          },
+          {
+            id: "contact:did:plc:chichou2",
+            kind: "contact",
+            name: "testchichou2",
+            did: "did:plc:chichou2",
+          },
         ],
         canCreateGroup: false,
         inviteCodeRequired: true,
@@ -209,12 +221,16 @@ function inboxItems(mock: MessengerMock) {
 
 function threadText(chat: string | null) {
   if (chat === "contact:did:plc:priya") return "Can you send the picnic photos?";
+  if (chat === "contact:did:plc:chichou1") return "hello from testchichou1";
+  if (chat === "contact:did:plc:chichou2") return "hello from testchichou2";
   if (chat === "group:did:plc:cousins") return "Cousins chat: movie night at mine?";
   return "Who is bringing dessert on Sunday?";
 }
 
 function threadId(chat: string | null) {
   if (chat === "contact:did:plc:priya") return "priya-1";
+  if (chat === "contact:did:plc:chichou1") return "chichou1-1";
+  if (chat === "contact:did:plc:chichou2") return "chichou2-1";
   if (chat === "group:did:plc:cousins") return "cousins-1";
   return "family-1";
 }
@@ -264,6 +280,8 @@ test("desktop shows three panels and a messenger list", async ({ page }) => {
   await expect(page.getByTestId("message-list")).toBeHidden();
   await expect(page.getByTestId("chat-list").getByRole("button", { name: /Cousins/ })).toBeVisible();
   await expect(page.getByTestId("chat-list").getByRole("button", { name: /Priya/ })).toBeVisible();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /testchichou1/ })).toBeVisible();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /testchichou2/ })).toBeVisible();
 });
 
 test("switching Famileo groups updates only the feed", async ({ page }) => {
@@ -342,8 +360,32 @@ test("switching conversations clears the previous feed immediately", async ({ pa
   await backToChats(page);
   await messenger(page).getByTestId("chat-list").getByRole("button", { name: /Cousins/ }).click();
   await expect(page.getByTestId("message-list")).toBeVisible();
+  await expect(messenger(page).getByRole("heading", { name: "Cousins" })).toBeVisible();
+  await expect(page.getByTestId("message-loading")).toBeVisible();
   await expect(page.getByText("Who is bringing dessert on Sunday?")).toHaveCount(0);
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
+  await expect(page.getByTestId("message-loading")).toHaveCount(0);
+});
+
+test("switching contact chats never keeps the previous thread on screen", async ({ page }) => {
+  const mock = await mockSignedIn(page);
+  mock.delays.set("contact:did:plc:chichou2", 1500);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  await openChat(page, /testchichou1/);
+  await expect(page.getByText("hello from testchichou1")).toBeVisible();
+  await backToChats(page);
+  await expect(page.getByText("hello from testchichou1")).toHaveCount(0);
+  await messenger(page).getByTestId("chat-list").getByRole("button", { name: /testchichou2/ }).click();
+  await expect(messenger(page).getByRole("heading", { name: "testchichou2" })).toBeVisible();
+  await expect(page.getByTestId("message-list")).toHaveAttribute(
+    "data-chat-id",
+    "contact:did:plc:chichou2",
+  );
+  await expect(page.getByTestId("message-loading")).toBeVisible();
+  await expect(page.getByText("hello from testchichou1")).toHaveCount(0);
+  await expect(page.getByText("hello from testchichou2")).toBeVisible();
 });
 
 test("reopening a cached conversation shows its messages immediately", async ({ page }) => {
@@ -361,6 +403,7 @@ test("reopening a cached conversation shows its messages immediately", async ({ 
   await messenger(page).getByTestId("chat-list").getByRole("button", { name: /The Family/ }).click();
   await expect(page.getByText("Who is bringing dessert on Sunday?")).toBeVisible();
   await expect(page.getByText("Cousins chat: movie night at mine?")).toHaveCount(0);
+  await expect(page.getByTestId("message-loading")).toHaveCount(0);
 });
 
 test("a new message in another chat shows a toast and unread count", async ({ page }) => {
@@ -392,6 +435,8 @@ test("phone switching conversations hides the previous feed immediately", async 
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
   await page.getByRole("button", { name: "Back to chats" }).click();
   await page.getByTestId("chat-list").getByRole("button", { name: /Priya/ }).click();
+  await expect(page.getByRole("complementary", { name: "Messenger" }).getByRole("heading", { name: "Priya" })).toBeVisible();
+  await expect(page.getByTestId("message-loading")).toBeVisible();
   await expect(page.getByText("Cousins chat: movie night at mine?")).toHaveCount(0);
   await expect(page.getByText("Can you send the picnic photos?")).toBeVisible();
 });

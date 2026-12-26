@@ -22,6 +22,7 @@ import {
   mergeServerThread,
   optimisticMessage,
   rememberThread,
+  threadNeedsLoad,
   visibleThread,
   type ThreadCache,
   type UnreadCounts,
@@ -107,7 +108,9 @@ export function AppShell() {
   const [feed, setFeed] = useState<Moment[]>([]);
   const [feedBlockers, setFeedBlockers] = useState<string[]>([]);
   const [threadCache, setThreadCache] = useState<ThreadCache>({});
-  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadLoadingChatId, setThreadLoadingChatId] = useState<string | null>(
+    null,
+  );
   const [unread, setUnread] = useState<UnreadCounts>({});
   const [toast, setToast] = useState<InboxItem | null>(null);
   const [draft, setDraft] = useState("");
@@ -195,10 +198,18 @@ export function AppShell() {
 
   async function refreshThread(nextChat: string) {
     const requestId = ++threadRequestRef.current;
-    setThreadLoading(!threadCacheRef.current[nextChat]);
+    if (
+      chatOpenRef.current &&
+      chatIdRef.current === nextChat &&
+      !threadCacheRef.current[nextChat]
+    ) {
+      setThreadLoadingChatId(nextChat);
+    }
     try {
       const data = await readJson<ThreadResponse>(
-        await fetch(`/api/family/messages?chat=${encodeURIComponent(nextChat)}`),
+        await fetch(`/api/family/messages?chat=${encodeURIComponent(nextChat)}`, {
+          cache: "no-store",
+        }),
       );
       if (
         requestId !== threadRequestRef.current ||
@@ -225,7 +236,7 @@ export function AppShell() {
         }),
       );
     } finally {
-      if (requestId === threadRequestRef.current) setThreadLoading(false);
+      if (requestId === threadRequestRef.current) setThreadLoadingChatId(null);
     }
   }
 
@@ -357,6 +368,7 @@ export function AppShell() {
     setChatOpen(true);
     setPhonePane("messages");
     setDraft("");
+    setThreadLoadingChatId(threadCacheRef.current[next] ? null : next);
     unreadRef.current = clearUnread(unreadRef.current, next);
     setUnread(unreadRef.current);
     void refreshThread(next).catch((error: unknown) => {
@@ -369,12 +381,14 @@ export function AppShell() {
           ],
         }),
       );
+      setThreadLoadingChatId(null);
     });
   }
 
   function closeChat() {
     chatOpenRef.current = false;
     setChatOpen(false);
+    setThreadLoadingChatId(null);
   }
 
   function openMenu(next: MenuId) {
@@ -560,7 +574,12 @@ export function AppShell() {
           conversations={bootstrap?.conversations ?? []}
           thread={thread}
           blockers={threadBlockers}
-          loading={threadLoading && thread.length === 0}
+          loading={threadNeedsLoad(
+            threadCache,
+            chatId,
+            chatOpen,
+            threadLoadingChatId,
+          )}
           unread={unread}
           draft={draft}
           messageListRef={messageListRef}
@@ -1017,16 +1036,30 @@ function MessengerPane({
             </div>
           </div>
           <div
+            key={chatId ?? "closed"}
             className="message-list"
             ref={messageListRef}
             data-testid="message-list"
+            data-chat-id={chatId ?? ""}
           >
             {blockers.map((blocker) => (
               <p key={blocker} className="login-error">
                 {blocker}
               </p>
             ))}
-            {loading ? <p className="muted">Loading messages…</p> : null}
+            {loading ? (
+              <div
+                className="message-loading"
+                data-testid="message-loading"
+                role="status"
+                aria-live="polite"
+              >
+                <span className="sr-only">Loading messages</span>
+                <div className="bubble skeleton-bubble" aria-hidden="true" />
+                <div className="bubble skeleton-bubble is-mine" aria-hidden="true" />
+                <div className="bubble skeleton-bubble" aria-hidden="true" />
+              </div>
+            ) : null}
             {!loading && thread.length === 0 && blockers.length === 0 ? (
               <p className="muted">No messages yet in this chat.</p>
             ) : null}

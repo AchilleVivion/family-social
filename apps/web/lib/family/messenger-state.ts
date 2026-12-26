@@ -8,13 +8,36 @@ export function emptyThread(): ThreadResponse {
   return { messages: [], blockers: [] };
 }
 
+export function messagesForChat(
+  messages: ChatMessage[],
+  chatId: string,
+): ChatMessage[] {
+  return messages.filter((message) => message.chatId === chatId);
+}
+
 export function visibleThread(
   cache: ThreadCache,
   chatId: string | null,
   chatOpen: boolean,
 ): ThreadResponse {
   if (!chatOpen || !chatId) return emptyThread();
-  return cache[chatId] ?? emptyThread();
+  const cached = cache[chatId];
+  if (!cached) return emptyThread();
+  return {
+    messages: messagesForChat(cached.messages, chatId),
+    blockers: cached.blockers,
+  };
+}
+
+export function threadNeedsLoad(
+  cache: ThreadCache,
+  chatId: string | null,
+  chatOpen: boolean,
+  loadingChatId: string | null,
+): boolean {
+  if (!chatOpen || !chatId) return false;
+  if (visibleThread(cache, chatId, chatOpen).messages.length > 0) return false;
+  return loadingChatId === chatId || cache[chatId] == null;
 }
 
 export function rememberThread(
