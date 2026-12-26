@@ -26,8 +26,8 @@ export async function POST(request: Request) {
     if (!chat || !text) {
       return NextResponse.json({ error: "chat and text are required" }, { status: 400 });
     }
-    await sendChatMessage(session, chat, text);
-    return NextResponse.json({ ok: true });
+    const written = await sendChatMessage(session, chat, text);
+    return NextResponse.json({ ok: true, uri: written.uri, cid: written.cid });
   } catch (error) {
     return familyErrorResponse(error);
   }

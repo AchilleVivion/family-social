@@ -37,6 +37,8 @@ export type Moment = {
   createdAt: string;
 };
 
+export type MessageSendStatus = "sending" | "sent" | "failed";
+
 export type ChatMessage = {
   id: string;
   chatId: string;
@@ -45,6 +47,27 @@ export type ChatMessage = {
   text: string;
   when: string;
   mine: boolean;
+  createdAt?: string;
+  status?: MessageSendStatus;
+};
+
+export type InboxItem = {
+  chatId: string;
+  conversationName: string;
+  messageId: string;
+  author: string;
+  preview: string;
+  createdAt: string;
+  mine: boolean;
+};
+
+export type InboxResponse = {
+  items: InboxItem[];
+  blockers: string[];
+};
+
+export type LiveMessageEvent = InboxItem & {
+  text: string;
 };
 
 export type FamilyBootstrap = {
