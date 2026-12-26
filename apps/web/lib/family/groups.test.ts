@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGroup } from "./groups";
+import { classifyGroup, generateGroupAddressId, generatedGroupHandle } from "./groups";
 
 describe("classifyGroup", () => {
   it("treats marked groups as messenger-only", () => {
@@ -42,3 +42,22 @@ describe("classifyGroup", () => {
     ).toBe("famileo");
   });
 });
+
+describe("generated group address", () => {
+  it("uses fs- plus 16 hex characters as the host handle label", () => {
+    const addressId = generateGroupAddressId();
+    expect(addressId).toMatch(/^fs-[0-9a-f]{16}$/);
+    expect(
+      generatedGroupHandle(
+        "https://family-social-group-host.fly.dev",
+        addressId,
+      ),
+    ).toBe(`${addressId}.family-social-group-host.fly.dev`);
+  });
+
+  it("draws a new address id on each call", () => {
+    const ids = new Set(Array.from({ length: 20 }, () => generateGroupAddressId()));
+    expect(ids.size).toBe(20);
+  });
+});
+

@@ -388,7 +388,7 @@ test("menu items open profile and settings", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Moments", exact: true }).click();
+  await feedGroups(page).getByRole("button", { name: /Home/ }).click();
   await expect(page.getByTestId("moments-feed")).toBeVisible();
   await expect(page.getByText("Home feed moment")).toBeVisible();
 });

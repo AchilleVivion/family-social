@@ -16,6 +16,7 @@ import {
   ListPlaceholder,
   MembersModal,
   MomentCard,
+  ModalDialog,
   MomentModal,
   PhotoLightbox,
   ShareMomentModal,
@@ -62,7 +63,6 @@ type SignedInProfile = {
 type PhonePane = "groups" | "moments" | "messages";
 
 const menuItems: { id: MenuId; label: string }[] = [
-  { id: "moments", label: "Moments" },
   { id: "profile", label: "Profile" },
   { id: "settings", label: "Settings" },
   { id: "notifications", label: "Notifications" },
@@ -672,11 +672,15 @@ export function AppShell() {
           unread={unread}
           draft={draft}
           messageListRef={messageListRef}
+          bootstrap={bootstrap}
           onSelectChat={selectChat}
           onCloseChat={closeChat}
           onDraftChange={setDraft}
           onSend={sendMessage}
           onRetry={retryMessage}
+          onCreated={async () => {
+            await refreshBootstrap();
+          }}
         />
       </div>
 
@@ -725,6 +729,8 @@ function LeftPane({
   onCreated: () => Promise<void>;
   onSignedOut: () => void;
 }>) {
+  const [createOpen, setCreateOpen] = useState(false);
+
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" });
     onSignedOut();
@@ -780,7 +786,18 @@ function LeftPane({
         ) : null}
 
         <section className="group-list" aria-labelledby="groups-heading">
-          <h2 id="groups-heading">Your groups</h2>
+          <div className="list-heading">
+            <h2 id="groups-heading">Your groups</h2>
+            <button
+              type="button"
+              className="create-plus"
+              aria-label="Create a moments group"
+              data-testid="create-moments-group"
+              onClick={() => setCreateOpen(true)}
+            >
+              +
+            </button>
+          </div>
           <p className="muted">
             Home shows every Famileo group you belong to. Groups come from the
             group host.
@@ -810,110 +827,125 @@ function LeftPane({
               </span>
             </button>
           ))}
-          <CreateGroupForm bootstrap={bootstrap} onCreated={onCreated} />
         </section>
       </div>
+      {createOpen ? (
+        <CreateGroupModal
+          kind="famileo"
+          bootstrap={bootstrap}
+          onClose={() => setCreateOpen(false)}
+          onCreated={onCreated}
+        />
+      ) : null}
     </aside>
   );
 }
 
-function CreateGroupForm({
+function CreateGroupModal({
+  kind,
   bootstrap,
+  onClose,
   onCreated,
 }: Readonly<{
+  kind: GroupKind;
   bootstrap: FamilyBootstrap | null;
+  onClose: () => void;
   onCreated: () => Promise<void>;
 }>) {
   const [displayName, setDisplayName] = useState("");
-  const [address, setAddress] = useState("");
-  const [kind, setKind] = useState<GroupKind>("famileo");
   const [inviteCode, setInviteCode] = useState("");
-  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const moments = kind === "famileo";
+  const headingId = moments ? "create-moments-heading" : "create-messenger-heading";
+  const title = moments ? "Create a moments group" : "Create a messenger group";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
-    setStatus(null);
+    setError(null);
     try {
       const result = await readJson<{ blockers?: string[] }>(
         await fetch("/api/family/groups", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ displayName, address, kind, inviteCode }),
+          body: JSON.stringify({
+            displayName,
+            kind,
+            inviteCode: bootstrap?.inviteCodeRequired ? inviteCode : undefined,
+          }),
         }),
       );
-      setDisplayName("");
-      setAddress("");
-      setInviteCode("");
       await onCreated();
-      setStatus(
-        result.blockers?.length
-          ? result.blockers.join(" ")
-          : "Group created on the group host.",
+      if (result.blockers?.length) {
+        setError(result.blockers.join(" "));
+        return;
+      }
+      onClose();
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Could not create the group.",
       );
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Could not create the group.");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <form className="create-group" onSubmit={(event) => void onSubmit(event)}>
-      <h3>Create a group</h3>
-      <p className="muted">
-        Famileo groups get a moments feed and a matching messenger chat.
-        Messenger-only groups stay in the chat list.
-      </p>
-      {bootstrap && !bootstrap.canCreateGroup ? (
+    <ModalDialog
+      className="modal-card"
+      labelledBy={headingId}
+      onClose={onClose}
+      testId="create-group-modal"
+    >
+      <form className="share-form" onSubmit={(event) => void onSubmit(event)}>
+        <header className="modal-head">
+          <h2 id={headingId}>{title}</h2>
+          <button type="button" className="modal-close" onClick={onClose}>
+            Close
+          </button>
+        </header>
         <p className="muted">
-          This host starts groups for founders. Redeem an invite code if you have
-          one.
+          {moments
+            ? "This group gets a moments feed and a matching messenger chat."
+            : "This group stays in the chat list."}
         </p>
-      ) : null}
-      <label>
-        Name
-        <input
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-          required
-        />
-      </label>
-      <label>
-        Address
-        <input
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          placeholder="cousins"
-          required
-        />
-      </label>
-      <label>
-        Kind
-        <select
-          value={kind}
-          onChange={(event) => setKind(event.target.value as GroupKind)}
-        >
-          <option value="famileo">Famileo group</option>
-          <option value="messenger-only">Messenger-only group</option>
-        </select>
-      </label>
-      {bootstrap?.inviteCodeRequired ? (
+        {bootstrap && !bootstrap.canCreateGroup ? (
+          <p className="muted">
+            This host starts groups for founders. Redeem an invite code if you have
+            one.
+          </p>
+        ) : null}
+        {error ? (
+          <p className="login-error" data-testid="create-group-error">
+            {error}
+          </p>
+        ) : null}
         <label>
-          Invite code
+          Name
           <input
-            value={inviteCode}
-            onChange={(event) => setInviteCode(event.target.value)}
-            placeholder="optional if you are already a founder"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            required
           />
         </label>
-      ) : null}
-      <button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create group"}
-      </button>
-      {status ? <p className="muted">{status}</p> : null}
-    </form>
+        {bootstrap?.inviteCodeRequired ? (
+          <label>
+            Invite code
+            <input
+              value={inviteCode}
+              onChange={(event) => setInviteCode(event.target.value)}
+              placeholder="optional if you are already a founder"
+            />
+          </label>
+        ) : null}
+        <button type="submit" disabled={pending}>
+          {pending ? "Creating…" : "Create group"}
+        </button>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -1121,11 +1153,13 @@ function MessengerPane({
   unread,
   draft,
   messageListRef,
+  bootstrap,
   onSelectChat,
   onCloseChat,
   onDraftChange,
   onSend,
   onRetry,
+  onCreated,
 }: Readonly<{
   phonePane: PhonePane;
   chatOpen: boolean;
@@ -1138,12 +1172,16 @@ function MessengerPane({
   unread: UnreadCounts;
   draft: string;
   messageListRef: RefObject<HTMLDivElement | null>;
+  bootstrap: FamilyBootstrap | null;
   onSelectChat: (next: string) => void;
   onCloseChat: () => void;
   onDraftChange: (value: string) => void;
   onSend: (event: SubmitEvent<HTMLFormElement>) => void;
   onRetry: (message: ChatMessage) => void;
+  onCreated: () => Promise<void>;
 }>) {
+  const [createOpen, setCreateOpen] = useState(false);
+
   return (
     <aside
       className={paneClass(
@@ -1160,6 +1198,15 @@ function MessengerPane({
               <p className="brand-kicker">Messenger</p>
               <h2 id="chats-heading">Chats</h2>
             </div>
+            <button
+              type="button"
+              className="create-plus"
+              aria-label="Create a messenger group"
+              data-testid="create-messenger-group"
+              onClick={() => setCreateOpen(true)}
+            >
+              +
+            </button>
           </div>
           <div className="chat-list" data-testid="chat-list">
             {conversations.length === 0 ? (
@@ -1297,6 +1344,14 @@ function MessengerPane({
           </form>
         </section>
       </div>
+      {createOpen ? (
+        <CreateGroupModal
+          kind="messenger-only"
+          bootstrap={bootstrap}
+          onClose={() => setCreateOpen(false)}
+          onCreated={onCreated}
+        />
+      ) : null}
     </aside>
   );
 }

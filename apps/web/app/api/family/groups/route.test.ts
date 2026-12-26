@@ -29,7 +29,7 @@ describe("POST /api/family/groups", () => {
     vi.mocked(requireMemberSession).mockResolvedValue({ did: "did:plc:me" } as never);
   });
 
-  it("requires a name and address", async () => {
+  it("requires a name", async () => {
     const response = await POST(
       new Request("http://127.0.0.1:3000/api/family/groups", {
         method: "POST",
@@ -38,6 +38,42 @@ describe("POST /api/family/groups", () => {
       }),
     );
     expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "displayName is required" });
+  });
+
+  it("creates a group without a client address", async () => {
+    vi.mocked(createFamilyGroup).mockResolvedValue({
+      group: {
+        did: "did:plc:abc",
+        handle: "fs-aaaaaaaaaaaaaaaa.example",
+        name: "Cousins",
+        description: "",
+        memberCount: 1,
+        kind: "famileo",
+        momentsSpace: null,
+        messengerSpace: null,
+      },
+      blockers: [],
+    });
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/groups", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          displayName: "Cousins",
+          kind: "famileo",
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(createFamilyGroup).toHaveBeenCalledWith(
+      { did: "did:plc:me" },
+      expect.objectContaining({
+        displayName: "Cousins",
+        kind: "famileo",
+      }),
+    );
+    expect(vi.mocked(createFamilyGroup).mock.calls[0]?.[1]).not.toHaveProperty("address");
   });
 
   it("returns an error when create fails", async () => {
@@ -48,7 +84,6 @@ describe("POST /api/family/groups", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           displayName: "Cousins",
-          address: "cousins",
           kind: "messenger-only",
         }),
       }),
@@ -76,7 +111,6 @@ describe("POST /api/family/groups", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           displayName: "Cousins",
-          address: "cousins",
           kind: "famileo",
         }),
       }),

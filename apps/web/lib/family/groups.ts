@@ -170,17 +170,52 @@ export async function getActorSelf(session: MemberSession): Promise<ActorView> {
   });
 }
 
-function addressHandle(label: string, hostUrl: string): string {
-  const domain = new URL(hostUrl).host;
-  const cleaned = label
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (!cleaned) {
-    throw new HostError(400, "InvalidHandle", "Enter a group address.");
+/** Unique host handle label: `fs-` plus 16 lowercase hex characters. */
+export function generateGroupAddressId(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return `fs-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function generatedGroupHandle(hostUrl: string, addressId = generateGroupAddressId()): string {
+  return `${addressId}.${new URL(hostUrl).host}`;
+}
+
+function handleTaken(error: unknown): boolean {
+  if (!(error instanceof HostError)) return false;
+  return error.code === "HandleTaken" || /handle.?taken|already taken/i.test(error.message);
+}
+
+async function createGroupWithGeneratedHandle(
+  session: MemberSession,
+  input: {
+    displayName: string;
+    description: string;
+    hostUrl: string;
+  },
+): Promise<{ did: string; handle: string }> {
+  let lastError: unknown = new Error("Could not create the group.");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const handle = generatedGroupHandle(input.hostUrl);
+    try {
+      const created = await hostProcedure<{ did: string }>(
+        session,
+        "org.atgrp.internal.createGroup",
+        {
+          handle,
+          displayName: input.displayName,
+          description: input.description,
+          joinPolicy: "invite",
+          metaPublicRead: true,
+        },
+      );
+      return { did: created.did, handle };
+    } catch (error) {
+      lastError = error;
+      if (!handleTaken(error)) throw error;
+    }
   }
-  return `${cleaned}.${domain}`;
+  throw lastError;
 }
 
 function cannotActAsGroup(error: unknown): boolean {
@@ -304,7 +339,6 @@ export async function createFamilyGroup(
   session: MemberSession,
   input: {
     displayName: string;
-    address: string;
     kind: GroupKind;
     inviteCode?: string;
     hostUrl: string;
@@ -317,23 +351,17 @@ export async function createFamilyGroup(
     });
   }
 
-  const handle = addressHandle(input.address, input.hostUrl);
   const description =
     input.kind === "messenger-only"
       ? MESSENGER_ONLY_MARKER
       : `Famileo group for ${input.displayName}`;
 
-  const created = await hostProcedure<{ did: string }>(
-    session,
-    "org.atgrp.internal.createGroup",
-    {
-      handle,
-      displayName: input.displayName,
-      description,
-      joinPolicy: "invite",
-      metaPublicRead: true,
-    },
-  );
+  const created = await createGroupWithGeneratedHandle(session, {
+    displayName: input.displayName,
+    description,
+    hostUrl: input.hostUrl,
+  });
+  const handle = created.handle;
 
   try {
     if (input.kind === "famileo") {

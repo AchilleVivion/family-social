@@ -281,6 +281,28 @@ button:disabled {
   font-size: 0.95rem;
 }
 
+.list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.create-plus {
+  width: 2.2rem;
+  height: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--purple-deep);
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+}
+
 .group-list .muted {
   margin: 0 0 0.35rem;
   font-size: 0.85rem;
@@ -420,7 +442,7 @@ button:disabled {
 .center-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.75rem;
   padding: 0.9rem 1rem;
   border-bottom: 1px solid transparent;
@@ -803,26 +825,12 @@ textarea:focus-visible {
   }
 }
 
-.create-group,
 .share-moment {
   display: grid;
   gap: 0.5rem;
   margin-top: 0.8rem;
 }
 
-.create-group h3 {
-  margin: 0.4rem 0 0;
-  font-size: 0.95rem;
-}
-
-.create-group label,
-.share-moment {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.create-group input,
-.create-group select,
 .share-moment textarea,
 .share-moment input[type="file"] {
   min-height: 2.4rem;
@@ -833,12 +841,6 @@ textarea:focus-visible {
   color: var(--ink);
 }
 
-.pane-left .create-group input,
-.pane-left .create-group select {
-  background: #fff;
-}
-
-.create-group button,
 .share-moment button {
   min-height: 2.5rem;
   border: 0;
@@ -1182,7 +1184,9 @@ textarea:focus-visible {
 .modal-card textarea,
 .share-form textarea,
 .modal-card input[type="file"],
-.share-form input[type="file"] {
+.share-form input[type="file"],
+.modal-card input:not([type]),
+.modal-card input[type="text"] {
   min-height: 2.4rem;
   border: 1px solid var(--line);
   border-radius: 0.7rem;
