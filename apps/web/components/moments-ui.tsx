@@ -20,6 +20,31 @@ import type {
 
 const REACTION_CHOICES = ["❤️", "😂", "😮", "😢", "👍", "🎉", "😍", "🙏"];
 
+function AddReactionIcon() {
+  return (
+    <svg className="reaction-add-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <circle cx="8.4" cy="9.6" r="0.9" fill="currentColor" />
+      <circle cx="13.6" cy="9.6" r="0.9" fill="currentColor" />
+      <path
+        d="M8.1 13.3c.8 1.2 2 1.8 2.9 1.8s2.1-.6 2.9-1.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="18.2" cy="18.2" r="3.5" fill="var(--surface)" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M18.2 16.4v3.6M16.4 18.2h3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 type OpenMoment = {
   moment: Moment;
   focusComment: boolean;
@@ -137,14 +162,21 @@ function ModalDialog({
 export function MembersModal({
   group,
   contacts,
+  viewerDid,
   onClose,
+  onRemoved,
+  onMemberCount,
 }: Readonly<{
   group: FamilyGroup;
   contacts: Conversation[];
+  viewerDid: string;
   onClose: () => void;
+  onRemoved?: () => void;
+  onMemberCount?: (count: number) => void;
 }>) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [canInvite, setCanInvite] = useState(Boolean(group.viewerCanInvite || group.viewerIsAdmin));
+  const [canRemove, setCanRemove] = useState(Boolean(group.viewerIsAdmin));
   const [handle, setHandle] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,12 +187,18 @@ export function MembersModal({
     let cancelled = false;
     fetch(`/api/family/members?group=${encodeURIComponent(group.did)}`)
       .then((response) =>
-        readJson<{ members: GroupMember[]; viewerCanInvite: boolean }>(response),
+        readJson<{
+          members: GroupMember[];
+          viewerCanInvite: boolean;
+          viewerIsAdmin: boolean;
+          viewerDid: string;
+        }>(response),
       )
       .then((data) => {
         if (cancelled) return;
         setMembers(data.members);
         setCanInvite(data.viewerCanInvite);
+        setCanRemove(data.viewerIsAdmin);
         setLoading(false);
       })
       .catch((loadError: unknown) => {
@@ -195,6 +233,33 @@ export function MembersModal({
     }
   }
 
+  async function removeMember(member: GroupMember) {
+    const previous = members;
+    setPendingKey(member.did);
+    setError(null);
+    setStatus(null);
+    setMembers((current) => current.filter((item) => item.did !== member.did));
+    onMemberCount?.(previous.length - 1);
+    try {
+      await readJson(
+        await fetch("/api/family/members", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ group: group.did, member: member.did }),
+        }),
+      );
+      onRemoved?.();
+    } catch (removeError) {
+      setMembers(previous);
+      onMemberCount?.(previous.length);
+      setError(
+        removeError instanceof Error ? removeError.message : "Could not remove that member.",
+      );
+    } finally {
+      setPendingKey(null);
+    }
+  }
+
   const memberDids = new Set(members.map((member) => member.did));
   const inviteContacts = contacts.filter(
     (contact) => contact.kind === "contact" && contact.did && !memberDids.has(contact.did),
@@ -209,6 +274,11 @@ export function MembersModal({
         </button>
       </header>
       {error ? <p className="login-error">{error}</p> : null}
+      {pendingKey && members.every((member) => member.did !== pendingKey) ? (
+        <p className="muted" data-testid="member-removing">
+          Removing…
+        </p>
+      ) : null}
       {loading ? (
         <ListPlaceholder label="Loading members…" />
       ) : (
@@ -220,6 +290,16 @@ export function MembersModal({
                 <strong>@{member.handle.replace(/^@/, "")}</strong>
                 {member.isAdmin ? <small>Administrator</small> : <small>Member</small>}
               </span>
+              {canRemove && member.did !== viewerDid ? (
+                <button
+                  type="button"
+                  className="member-remove"
+                  disabled={pendingKey !== null}
+                  onClick={() => void removeMember(member)}
+                >
+                  {pendingKey === member.did ? "Removing…" : "Remove"}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -579,11 +659,12 @@ export function MomentCard({
         <div className="reaction-bar">
           <button
             type="button"
-            className="reaction-toggle"
+            className={`reaction-toggle ${moment.viewerReaction ? "" : "is-empty"}`}
             aria-expanded={pickerOpen}
+            aria-label={moment.viewerReaction ? `Your reaction ${moment.viewerReaction}` : "Add reaction"}
             onClick={() => setPickerOpen((open) => !open)}
           >
-            {moment.viewerReaction ?? "React"}
+            {moment.viewerReaction ?? <AddReactionIcon />}
           </button>
           {moment.reactions.map((reaction) => (
             <button

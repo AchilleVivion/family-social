@@ -5,6 +5,7 @@ import type { MemberSession } from "@/lib/atproto/session";
 import {
   createMemberSpaceRecord,
   deleteMemberSpaceRecord,
+  ejectGroupMember,
   ensureGroupSpaces,
   inviteToGroup,
   listActorInvites,
@@ -58,7 +59,12 @@ async function readyFamileoGroup(session: MemberSession, groupDid: string) {
 export async function listGroupMembersForViewer(
   session: MemberSession,
   groupDid: string,
-): Promise<{ members: GroupMember[]; viewerCanInvite: boolean }> {
+): Promise<{
+  members: GroupMember[];
+  viewerCanInvite: boolean;
+  viewerIsAdmin: boolean;
+  viewerDid: string;
+}> {
   await requireMembership(session, groupDid);
   const groups = await loadMembershipGroups(session);
   const group = groups.find((item) => item.did === groupDid);
@@ -68,12 +74,42 @@ export async function listGroupMembersForViewer(
   const members = await listMembers(session, groupDid);
   return {
     viewerCanInvite: Boolean(group.viewerCanInvite || group.viewerIsAdmin),
+    viewerIsAdmin: Boolean(group.viewerIsAdmin),
+    viewerDid: session.did,
     members: members.map((member) => ({
       did: member.did,
       handle: member.handle || member.did,
       isAdmin: member.roles.includes(ADMIN_ROLE),
     })),
   };
+}
+
+export async function removeMemberFromGroup(
+  session: MemberSession,
+  groupDid: string,
+  memberDid: string,
+): Promise<void> {
+  await requireMembership(session, groupDid);
+  const group = await loadFamilyGroup(session, {
+    did: groupDid,
+    handle: groupDid,
+  });
+  if (!group.viewerIsAdmin) {
+    throw new Error("Only a group administrator can remove members.");
+  }
+  if (memberDid === session.did) {
+    throw new Error("You cannot remove yourself from this group.");
+  }
+  const members = await listMembers(session, groupDid);
+  if (!members.some((member) => member.did === memberDid)) {
+    throw new Error("That person is not a member of this group.");
+  }
+  try {
+    await ejectGroupMember(session, groupDid, memberDid);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The group host refused the removal.";
+    throw new Error(`The group host could not remove that member. ${detail}`);
+  }
 }
 
 async function resolveInviteeDid(handleOrDid: string): Promise<string> {

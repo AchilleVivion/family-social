@@ -18,6 +18,7 @@ export const INBOX_SPACE_KEY = "self";
 export const INVITE_COLLECTION = "org.atgrp.invite";
 export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
 export const MEMBERS_SPACE_KEY = "self";
+export const MEMBERSHIP_COLLECTION = "org.atgrp.membership";
 export const ROLE_COLLECTION = "org.atgrp.role";
 export const MEMBER_ROLE = "member";
 export const ADMIN_ROLE = "admin";

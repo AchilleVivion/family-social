@@ -66,10 +66,18 @@ async function mockSignedIn(
     delayCommentMs?: number;
     delayInviteMs?: number;
     delayShareMs?: number;
+    delayRemoveMs?: number;
     failReaction?: boolean;
+    failRemove?: boolean;
+    viewerIsAdmin?: boolean;
   } = {},
 ) {
   const moments = [familyMoment(options.photoUrl ?? PHOTO)];
+  const members = [
+    { did: "did:plc:testfamily", handle: "alex.bsky.social", isAdmin: true },
+    { did: "did:plc:them", handle: "them.bsky.social", isAdmin: false },
+  ];
+  const viewerIsAdmin = options.viewerIsAdmin ?? true;
   let feedReads = 0;
   await page.route("**/api/auth/session", async (route) => {
     await route.fulfill({
@@ -101,8 +109,8 @@ async function mockSignedIn(
             kind: "famileo",
             momentsSpace: `at:space/${FAMILY_DID}/social.grain.group.pool/self`,
             messengerSpace: `at:space/${FAMILY_DID}/social.kinspaces.community/chat`,
-            viewerIsAdmin: true,
-            viewerCanInvite: true,
+            viewerIsAdmin,
+            viewerCanInvite: viewerIsAdmin,
           },
         ],
         conversations: [
@@ -157,6 +165,28 @@ async function mockSignedIn(
     });
   });
   await page.route("**/api/family/members**", async (route) => {
+    if (route.request().method() === "POST") {
+      if (options.delayRemoveMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.delayRemoveMs));
+      }
+      if (options.failRemove) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "The group host could not remove that member." }),
+        });
+        return;
+      }
+      const body = route.request().postDataJSON() as { member?: string };
+      const index = members.findIndex((member) => member.did === body.member);
+      if (index >= 0) members.splice(index, 1);
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
     if (options.delayMembersMs) {
       await new Promise((resolve) => setTimeout(resolve, options.delayMembersMs));
     }
@@ -164,11 +194,10 @@ async function mockSignedIn(
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        viewerCanInvite: true,
-        members: [
-          { did: "did:plc:testfamily", handle: "alex.bsky.social", isAdmin: true },
-          { did: "did:plc:them", handle: "them.bsky.social", isAdmin: false },
-        ],
+        viewerCanInvite: viewerIsAdmin,
+        viewerIsAdmin,
+        viewerDid: "did:plc:testfamily",
+        members,
       }),
     });
   });
@@ -292,7 +321,7 @@ test("desktop moments feed supports members, share, react, comments, photo, and 
   await expect(page.getByTestId("photo-preview")).toBeVisible();
   await page.getByRole("dialog", { name: "Share a moment" }).getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "React" }).click();
+  await page.getByRole("button", { name: "Add reaction" }).click();
   await page.getByRole("group", { name: "Choose a reaction" }).getByRole("button", { name: "😂" }).click();
 
   await page.getByTestId("moment-card").locator(".moment-open").click();
@@ -344,20 +373,20 @@ test("reaction appears before the write returns and reverts if it fails", async 
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openFamilyFeed(page, { delayReactionMs: 1500 });
-  await page.getByRole("button", { name: "React" }).click();
+  await page.getByRole("button", { name: "Add reaction" }).click();
   await page.getByRole("group", { name: "Choose a reaction" }).getByRole("button", { name: "😂" }).click();
   await expect(page.getByRole("button", { name: "😂 1" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "😂", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Your reaction 😂" })).toBeVisible();
 });
 
 test("failed reaction restores the previous display", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openFamilyFeed(page, { failReaction: true });
-  await page.getByRole("button", { name: "React" }).click();
+  await page.getByRole("button", { name: "Add reaction" }).click();
   await page.getByRole("group", { name: "Choose a reaction" }).getByRole("button", { name: "😂" }).click();
   await expect(page.getByText("Could not save that reaction.")).toBeVisible();
   await expect(page.getByRole("button", { name: "😂 1" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "React" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add reaction" })).toBeVisible();
 });
 
 test("refresh, accept, share, comment, and invite show pending immediately", async ({
@@ -401,6 +430,53 @@ test("refresh, accept, share, comment, and invite show pending immediately", asy
   await page.getByRole("button", { name: "Notifications" }).click();
   await page.getByTestId("moments-feed").getByRole("button", { name: "Accept" }).click();
   await expect(page.getByRole("button", { name: "Accepting…" })).toBeVisible();
+});
+
+test("an administrator can remove a member and sees the pending state at once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFamilyFeed(page, { delayRemoveMs: 1500 });
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await expect(page.getByTestId("member-list").getByRole("button", { name: "Remove" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByTestId("member-removing")).toBeVisible();
+  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "1 members", exact: true })).toBeVisible();
+  await expect(page.getByTestId("member-removing")).toHaveCount(0);
+  await expect(page.getByTestId("member-list").getByText("@alex.bsky.social")).toBeVisible();
+});
+
+test("a failed member removal restores the member and shows the error", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFamilyFeed(page, { failRemove: true });
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("The group host could not remove that member.")).toBeVisible();
+  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toBeVisible();
+  await expect(page.getByRole("button", { name: "2 members", exact: true })).toBeVisible();
+});
+
+test("a member who is not an administrator does not see Remove", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFamilyFeed(page, { viewerIsAdmin: false });
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await expect(page.getByTestId("member-list")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Invite Priya" })).toHaveCount(0);
+});
+
+test("phone administrator can remove a member", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSignedIn(page, { delayRemoveMs: 800 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Groups" }).click();
+  await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByRole("button", { name: "Add reaction" })).toBeVisible();
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await page.getByRole("dialog", { name: "The Family members" }).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByTestId("member-removing")).toBeVisible();
+  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toHaveCount(0);
 });
 
 test("feed, members, and photos show loading placeholders", async ({ page }) => {

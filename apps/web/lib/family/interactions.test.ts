@@ -40,6 +40,7 @@ import {
   listGroupMembersForViewer,
   listPendingInvites,
   reactToMoment,
+  removeMemberFromGroup,
   reactionRecordKey,
 } from "./interactions";
 
@@ -147,8 +148,79 @@ describe("moment interactions", () => {
   it("marks administrators in the member list", async () => {
     const data = await listGroupMembersForViewer(session(), FAMILY);
     expect(data.viewerCanInvite).toBe(true);
+    expect(data.viewerIsAdmin).toBe(true);
+    expect(data.viewerDid).toBe(ADMIN);
     expect(data.members.find((member) => member.did === ADMIN)?.isAdmin).toBe(true);
     expect(data.members.find((member) => member.did === MEMBER)?.isAdmin).toBe(false);
+  });
+
+  it("lets an administrator remove another member through the members Space", async () => {
+    await removeMemberFromGroup(session(), FAMILY, MEMBER);
+    expect(groupSpaceProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      FAMILY,
+      `at:space/${FAMILY}/org.atgrp.members/self`,
+      "com.atproto.space.deleteRecord",
+      expect.objectContaining({
+        collection: "org.atgrp.membership",
+        rkey: MEMBER,
+        repo: FAMILY,
+      }),
+    );
+  });
+
+  it("refuses member removal from someone who is not an administrator", async () => {
+    mockGroup({ admin: false });
+    await expect(removeMemberFromGroup(session(), FAMILY, MEMBER)).rejects.toThrow(
+      "Only a group administrator can remove members.",
+    );
+    expect(groupSpaceProcedure).not.toHaveBeenCalled();
+  });
+
+  it("does not remove the administrator themselves", async () => {
+    await expect(removeMemberFromGroup(session(), FAMILY, ADMIN)).rejects.toThrow(
+      "You cannot remove yourself from this group.",
+    );
+    expect(groupSpaceProcedure).not.toHaveBeenCalled();
+  });
+
+  it("reports when the group host cannot remove a member", async () => {
+    vi.mocked(groupSpaceProcedure).mockRejectedValue(new Error("NotAssignable"));
+    await expect(removeMemberFromGroup(session(), FAMILY, MEMBER)).rejects.toThrow(
+      "The group host could not remove that member. NotAssignable",
+    );
+  });
+
+  it("refuses to remove someone who is not in the group", async () => {
+    await expect(removeMemberFromGroup(session(), FAMILY, "did:plc:outsider")).rejects.toThrow(
+      "That person is not a member of this group.",
+    );
+    expect(groupSpaceProcedure).not.toHaveBeenCalled();
+  });
+
+  it("refuses the member list when the group is not in the membership list", async () => {
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return { groups: [] };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: FAMILY,
+            handle: "the-family.family-social-group-host.fly.dev",
+            displayName: "The Family",
+            description: "Everyone",
+            memberCount: 2,
+            viewer: { member: true, roles: [{ role: "admin" }], actions: ["invite"] },
+          },
+          spaces: [],
+        };
+      }
+      return { members: [] };
+    });
+    await expect(listGroupMembersForViewer(session(), FAMILY)).rejects.toThrow(
+      "You are not a member of that group.",
+    );
   });
 
   it("lets an administrator invite by handle through the group inbox", async () => {

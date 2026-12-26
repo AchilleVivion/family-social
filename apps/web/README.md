@@ -45,6 +45,6 @@ Creating a group needs a founder account or a redeemed invite code (`describeSer
 
 - Left list: `org.atgrp.internal.getActorGroups` for the signed-in DID, Famileo groups only.
 - Home feed: moments from every Famileo group the user belongs to.
-- Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`. Comments use `social.grain.comment`. Emoji reactions use `social.familysocial.moment.reaction`. Group invites use the existing group-host inbox write of `org.atgrp.invite`, then `org.atgrp.requestJoin`.
+- Group feed: `social.grain.photo` and `app.bsky.feed.post` in `social.grain.group.pool` / `self`. Comments use `social.grain.comment`. Emoji reactions use `social.familysocial.moment.reaction`. Group invites use the existing group-host inbox write of `org.atgrp.invite`, then `org.atgrp.requestJoin`. An administrator removes a member by deleting that person's `org.atgrp.membership` record in the members Space as the group.
 - Messenger: Famileo group chats and messenger-only groups (`FamilySocial messenger-only group` in the group description) read and write `social.kinspaces.chat.message` in that group's messenger Space. Contacts are follows and family members. Each contact pair gets its own two-person group (`FamilySocial contact chat` plus both DIDs) and messenger Space. Those contact groups stay off the Famileo list.
 - A user who is not in a group cannot load that group's feed, messages, or photo blobs.

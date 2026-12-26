@@ -910,6 +910,22 @@ textarea:focus-visible {
   background: var(--surface);
 }
 
+.reaction-toggle.is-empty {
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.reaction-add-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: block;
+}
+
 .reaction-chip.is-mine {
   background: var(--purple-soft);
   border-color: var(--purple);
@@ -1023,6 +1039,29 @@ textarea:focus-visible {
 .member-list small {
   display: block;
   color: var(--muted);
+}
+
+.member-list li span.avatar {
+  flex: 0 0 auto;
+}
+
+.member-list li span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.member-remove {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  background: var(--surface);
+  color: var(--purple-deep);
+}
+
+.member-remove:disabled {
+  opacity: 0.7;
 }
 
 .invite-panel,

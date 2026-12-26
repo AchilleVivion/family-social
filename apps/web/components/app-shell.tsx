@@ -419,6 +419,9 @@ export function AppShell() {
             await refreshBootstrap();
             await refreshFeed(groupId);
           }}
+          onMembersChanged={() => {
+            void refreshBootstrap();
+          }}
         />
         <MessengerPane
           phonePane={phonePane}
@@ -693,6 +696,7 @@ function CenterPane({
   onReact,
   onComment,
   onAcceptedInvite,
+  onMembersChanged,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
@@ -712,8 +716,13 @@ function CenterPane({
   onReact: (moment: Moment, emoji: string | null) => Promise<void>;
   onComment: (moment: Moment, text: string) => Promise<void>;
   onAcceptedInvite: () => Promise<void>;
+  onMembersChanged: () => void;
 }>) {
   const [membersOpen, setMembersOpen] = useState(false);
+  const [memberCountByGroup, setMemberCountByGroup] = useState<Record<string, number>>({});
+  const shownMemberCount = selectedGroup
+    ? (memberCountByGroup[selectedGroup.did] ?? memberCount)
+    : memberCount;
   const [shareOpen, setShareOpen] = useState(false);
   const [openMoment, setOpenMoment] = useState<OpenMoment | null>(null);
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
@@ -759,7 +768,7 @@ function CenterPane({
             className="member-count"
             onClick={() => setMembersOpen(true)}
           >
-            {memberCount} members
+            {shownMemberCount} members
           </button>
         ) : (
           <p className="muted">All Famileo groups</p>
@@ -824,7 +833,17 @@ function CenterPane({
         <MembersModal
           group={selectedGroup}
           contacts={contacts}
+          viewerDid={profile.did}
           onClose={() => setMembersOpen(false)}
+          onMemberCount={(count) => {
+            setMemberCountByGroup((current) => ({
+              ...current,
+              [selectedGroup.did]: count,
+            }));
+          }}
+          onRemoved={() => {
+            onMembersChanged();
+          }}
         />
       ) : null}
       {shareOpen && selectedGroup ? (

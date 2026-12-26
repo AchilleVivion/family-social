@@ -13,6 +13,7 @@ import {
   INBOX_SPACE_TYPE,
   INVITE_COLLECTION,
   MEMBER_ROLE,
+  MEMBERSHIP_COLLECTION,
   ROLE_COLLECTION,
   SPACE_CREATE_PERMISSION,
   isContactChatDescription,
@@ -575,6 +576,20 @@ export async function inviteToGroup(
       expiresAt: expiresAt.toISOString(),
       message,
     },
+  });
+}
+
+export async function ejectGroupMember(
+  session: MemberSession,
+  groupDid: string,
+  memberDid: string,
+): Promise<void> {
+  const space = membersSpaceUri(groupDid);
+  await groupSpaceProcedure(session, groupDid, space, "com.atproto.space.deleteRecord", {
+    space,
+    repo: groupDid,
+    collection: MEMBERSHIP_COLLECTION,
+    rkey: memberDid,
   });
 }
 
