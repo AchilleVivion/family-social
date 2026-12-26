@@ -689,3 +689,59 @@ textarea:focus-visible {
     margin: 0 auto;
   }
 }
+
+.create-group,
+.share-moment {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.create-group h3 {
+  margin: 0.4rem 0 0;
+  font-size: 0.95rem;
+}
+
+.create-group label,
+.share-moment {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.create-group input,
+.create-group select,
+.share-moment textarea,
+.share-moment input[type="file"] {
+  min-height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.7rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pane-left .create-group input,
+.pane-left .create-group select {
+  background: #fff;
+}
+
+.create-group button,
+.share-moment button {
+  min-height: 2.5rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: var(--purple-deep);
+  color: #fff;
+}
+
+.share-moment button {
+  background: var(--purple);
+}
+
+.moment-photo-img {
+  width: 100%;
+  border-radius: 0.9rem;
+  display: block;
+  max-height: 22rem;
+  object-fit: cover;
+}

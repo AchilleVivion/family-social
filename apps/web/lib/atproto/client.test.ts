@@ -18,6 +18,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+import { ATPROTO_SCOPE } from "@/lib/config";
 import {
   FallbackHandleResolver,
   buildClientMetadata,
@@ -107,7 +108,8 @@ describe("cookie session helpers", () => {
     const client = await getOAuthClient("http://127.0.0.1:3000");
     const cached = await getOAuthClient("http://127.0.0.1:3000");
     expect(cached).toBe(client);
-    expect(client.clientMetadata.scope).toBe("atproto");
+    expect(client.clientMetadata.scope).toBe(ATPROTO_SCOPE);
+    expect(client.clientMetadata.scope).toContain("space:social.kinspaces.community");
     await expect(getClientJwks()).resolves.toEqual({ keys: [] });
   });
 

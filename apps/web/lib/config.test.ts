@@ -1,16 +1,32 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ATPROTO_SCOPE,
   clientMetadataUrl,
   getGroupHostUrl,
+  groupHostDid,
+  groupHostServiceDid,
   isLoopbackHost,
   originFromRequest,
   redirectUriForOrigin,
+  sessionHasRequiredScopes,
 } from "./config";
 
 const ORIGINAL_ENV = { ...process.env };
 
 afterEach(() => {
   process.env = { ...ORIGINAL_ENV };
+});
+
+describe("OAuth scopes", () => {
+  it("requests Space grants and rejects sessions that lack them", () => {
+    expect(ATPROTO_SCOPE).toContain("transition:generic");
+    expect(ATPROTO_SCOPE).toContain("space:social.grain.group.pool?authority=*");
+    expect(ATPROTO_SCOPE).toContain("space:social.kinspaces.community?authority=*");
+    expect(ATPROTO_SCOPE).toContain("space:org.atgrp.inbox?authority=self");
+    expect(ATPROTO_SCOPE).toContain("manage=create");
+    expect(sessionHasRequiredScopes(ATPROTO_SCOPE)).toBe(true);
+    expect(sessionHasRequiredScopes("atproto transition:generic")).toBe(false);
+  });
 });
 
 describe("group host URL", () => {
@@ -30,6 +46,15 @@ describe("group host URL", () => {
     delete process.env.NEXT_PUBLIC_GROUP_HOST_URL;
     delete process.env.NEXT_PUBLIC_GROUP_HOST_URL_DEV;
     expect(getGroupHostUrl()).toBeNull();
+  });
+
+  it("builds the group-host service DID from the host URL", () => {
+    expect(groupHostDid("https://family-social-group-host.fly.dev")).toBe(
+      "did:web:family-social-group-host.fly.dev",
+    );
+    expect(groupHostServiceDid("https://family-social-group-host.fly.dev")).toBe(
+      "did:web:family-social-group-host.fly.dev#atgrp",
+    );
   });
 });
 

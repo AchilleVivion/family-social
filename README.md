@@ -76,9 +76,10 @@ family-social/
 1. **Domains** — pick hostnames (e.g. app → Vercel, groups → Fly) and point DNS when ready. Until then, group-host and console sign-in are `https://family-social-group-host.fly.dev`.
 2. **Fly: group-host** — follow [`deploy/group-host/README.md`](deploy/group-host/README.md). Console sign-in is `https://family-social-group-host.fly.dev`; set `CONSOLE_URL` to that same origin. Do not use the unused `family-social-group-console` app. Create “The Family” group; invite 2–3 test accounts.
 3. **Vercel: Next.js** — import this repo, set **Root Directory** to `apps/web`, attach the app domain, set env from `.env.example` / `apps/web/.env.example`.
-4. **Wire ATProto OAuth** — personal login is in `apps/web`. Set `AUTH_SECRET` on Vercel, keep the public callback at `/api/auth/callback`, and allow Bluesky to fetch `/oauth-client-metadata.json`. Group OAuth / roles come later.
-5. **Moments Space** — photo+caption lexicon, upload blob → space record → feed.
-6. **Messenger Space** — second modality Space after moments works.
+4. **Wire ATProto OAuth** — personal login is in `apps/web`. Set `AUTH_SECRET` on Vercel, keep the public callback at `/api/auth/callback`, and allow Bluesky to fetch `/oauth-client-metadata.json`. Signed-in members load groups from the group host with PDS service auth.
+5. **Moments Space** — Famileo groups use `social.grain.group.pool` / `self`. Members write photos and posts to their PDS; the feed reads them through the host index.
+6. **Messenger Space** — each group gets `social.kinspaces.community` / `chat` for group messages. Messenger-only groups skip the moments Space. Contact chats are two-person groups with their own messenger Space. Messages are Space records, not Bluesky DMs, and this server does not store them.
+7. **Founder invite** — group-host 0.10.0 starts groups only for founders. Redeem an invite code, or add the test accounts as founders, before creating groups from the app. Invite test accounts into The Family and create the moments and messenger Spaces as a group admin if they are not already there.
 
 Do **not** treat early beta data as permanent; schedule backups of the Fly volume (`host.sqlite`, especially `host-secrets.json`).
 

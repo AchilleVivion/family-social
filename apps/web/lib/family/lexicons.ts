@@ -1,0 +1,95 @@
+export const MOMENTS_SPACE_TYPE = "social.grain.group.pool";
+export const MOMENTS_SPACE_KEY = "self";
+export const MOMENTS_PHOTO_COLLECTION = "social.grain.photo";
+export const MOMENTS_POST_COLLECTION = "app.bsky.feed.post";
+
+export const MESSENGER_SPACE_TYPE = "social.kinspaces.community";
+export const MESSENGER_SPACE_KEY = "chat";
+export const MESSENGER_MESSAGE_COLLECTION = "social.kinspaces.chat.message";
+export const GRAIN_CHAT_MESSAGE_COLLECTION = "social.grain.chat.message";
+
+export const MESSENGER_ONLY_MARKER = "FamilySocial messenger-only group";
+export const CONTACT_CHAT_MARKER = "FamilySocial contact chat";
+export const INBOX_SPACE_TYPE = "org.atgrp.inbox";
+export const INBOX_SPACE_KEY = "self";
+export const INVITE_COLLECTION = "org.atgrp.invite";
+export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
+export const MEMBERS_SPACE_KEY = "self";
+export const ROLE_COLLECTION = "org.atgrp.role";
+export const MEMBER_ROLE = "member";
+export const SPACE_CREATE_PERMISSION = "space:*?manage=create";
+
+export const HOME_VIEW_ID = "home";
+
+export function spaceUri(did: string, spaceType: string, skey: string): string {
+  return `at:space/${did}/${spaceType}/${skey}`;
+}
+
+export function momentsSpaceUri(groupDid: string): string {
+  return spaceUri(groupDid, MOMENTS_SPACE_TYPE, MOMENTS_SPACE_KEY);
+}
+
+export function messengerSpaceUri(groupDid: string): string {
+  return spaceUri(groupDid, MESSENGER_SPACE_TYPE, MESSENGER_SPACE_KEY);
+}
+
+export function groupChatId(groupDid: string): string {
+  return `group:${groupDid}`;
+}
+
+export function contactChatId(did: string): string {
+  return `contact:${did}`;
+}
+
+export function parseChatId(
+  chatId: string,
+): { kind: "group"; did: string } | { kind: "contact"; did: string } | null {
+  if (chatId.startsWith("group:")) {
+    const did = chatId.slice("group:".length);
+    return did.startsWith("did:") ? { kind: "group", did } : null;
+  }
+  if (chatId.startsWith("contact:")) {
+    const did = chatId.slice("contact:".length);
+    return did.startsWith("did:") ? { kind: "contact", did } : null;
+  }
+  return null;
+}
+
+export function isMessengerOnlyDescription(description: string | undefined): boolean {
+  return Boolean(description?.includes(MESSENGER_ONLY_MARKER));
+}
+
+export function isContactChatDescription(description: string | undefined): boolean {
+  return Boolean(description?.includes(CONTACT_CHAT_MARKER));
+}
+
+export function sortedDidPair(didA: string, didB: string): [string, string] {
+  return didA.localeCompare(didB) <= 0 ? [didA, didB] : [didB, didA];
+}
+
+export function contactChatDescription(didA: string, didB: string): string {
+  const [left, right] = sortedDidPair(didA, didB);
+  return `${CONTACT_CHAT_MARKER} ${left} ${right}`;
+}
+
+export function contactChatPeer(
+  description: string | undefined,
+  selfDid: string,
+): string | null {
+  if (!isContactChatDescription(description) || !description) return null;
+  const dids = description
+    .slice(description.indexOf(CONTACT_CHAT_MARKER) + CONTACT_CHAT_MARKER.length)
+    .trim()
+    .split(/\s+/)
+    .filter((value) => value.startsWith("did:"));
+  if (dids.length !== 2 || !dids.includes(selfDid)) return null;
+  return dids.find((did) => did !== selfDid) ?? null;
+}
+
+export function inboxSpaceUri(did: string): string {
+  return spaceUri(did, INBOX_SPACE_TYPE, INBOX_SPACE_KEY);
+}
+
+export function membersSpaceUri(groupDid: string): string {
+  return spaceUri(groupDid, MEMBERS_SPACE_TYPE, MEMBERS_SPACE_KEY);
+}
