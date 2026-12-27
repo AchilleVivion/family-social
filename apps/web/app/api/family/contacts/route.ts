@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
 import { requestContactByHandle } from "@/lib/family/interactions";
+import { removeContactForBoth } from "@/lib/family/contacts";
 
 export async function POST(request: Request) {
   try {
@@ -13,6 +14,23 @@ export async function POST(request: Request) {
     }
     const result = await requestContactByHandle(session, handle);
     return NextResponse.json(result);
+  } catch (error) {
+    return familyErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const session = await requireMemberSession(request);
+    const did =
+      new URL(request.url).searchParams.get("did")?.trim() ||
+      ((await request.json().catch(() => ({}))) as { did?: string }).did?.trim() ||
+      "";
+    if (!did.startsWith("did:")) {
+      return NextResponse.json({ error: "Choose a contact to remove." }, { status: 400 });
+    }
+    await removeContactForBoth(session, did);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return familyErrorResponse(error);
   }

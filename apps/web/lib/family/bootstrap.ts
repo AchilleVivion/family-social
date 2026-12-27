@@ -5,7 +5,11 @@ import {
   conversationsFromGroups,
   listFamilyMembersAsContacts,
 } from "./chat";
-import { listContactChatConversations, redeemContactInvites } from "./contacts";
+import {
+  hiddenContactDids,
+  listContactChatConversations,
+  redeemContactInvites,
+} from "./contacts";
 import { loadMessengerInbox } from "./inbox";
 import { listContactRequests, listPendingInvites } from "./interactions";
 import { applyConversationPrefs, listConversationPrefs } from "./prefs";
@@ -66,9 +70,21 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
 
   const memberContacts = await listFamilyMembersAsContacts(session, groups);
   const chatContacts = await listContactChatConversations(session);
+  let hidden = new Set<string>();
+  try {
+    hidden = await hiddenContactDids(
+      session,
+      groups,
+      [...memberContacts, ...chatContacts]
+        .map((item) => item.did)
+        .filter((did): did is string => Boolean(did)),
+    );
+  } catch {
+    hidden = new Set();
+  }
   let conversations = uniqueContacts([
     ...conversationsFromGroups(groups),
-    ...memberContacts,
+    ...memberContacts.filter((item) => !item.did || !hidden.has(item.did)),
     ...chatContacts,
   ]);
 

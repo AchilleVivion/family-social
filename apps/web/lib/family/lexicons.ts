@@ -23,6 +23,7 @@ export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
 export const MEMBERS_SPACE_KEY = "self";
 export const MEMBERSHIP_COLLECTION = "org.atgrp.membership";
 export const CONVERSATION_PREF_COLLECTION = "social.familysocial.conversation.pref";
+export const CONTACT_STATE_COLLECTION = "social.familysocial.contact.state";
 export const ROLE_COLLECTION = "org.atgrp.role";
 export const MEMBER_ROLE = "member";
 export const ADMIN_ROLE = "admin";

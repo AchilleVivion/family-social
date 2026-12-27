@@ -641,6 +641,22 @@ export async function requestJoinGroup(
   });
 }
 
+export async function leaveGroup(
+  session: MemberSession,
+  groupDid: string,
+): Promise<void> {
+  await hostProcedure(session, "org.atgrp.leaveGroup", { group: groupDid });
+}
+
+export async function declineInvite(
+  session: MemberSession,
+  groupDid: string,
+): Promise<void> {
+  await hostProcedure(session, "org.atgrp.internal.declineInvite", {
+    group: groupDid,
+  });
+}
+
 export type ActorInvite = {
   did: string;
   handle: string;

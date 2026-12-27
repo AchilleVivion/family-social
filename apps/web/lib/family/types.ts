@@ -136,7 +136,7 @@ export type FamilyBootstrap = {
 
 export type NoticeItem = {
   id: string;
-  kind: "invite" | "contact-request" | "moment";
+  kind: "invite" | "contact-request" | "contact-accepted" | "moment";
   title: string;
   preview: string;
   createdAt: string;

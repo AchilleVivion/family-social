@@ -39,8 +39,12 @@ import {
   contactChatHandle,
   contactChatLabel,
   ensureContactChat,
+  hiddenContactDids,
   listContactChatConversations,
   redeemContactInvites,
+  removeContactForBoth,
+  requestPendingContact,
+  syncAcceptedContactNotices,
 } from "./contacts";
 import { contactChatDescription } from "./lexicons";
 import { ensureOwnInbox, inviteToGroup, listActorInvites } from "./groups";
@@ -209,70 +213,30 @@ describe("contact Spaces", () => {
       "org.atgrp.internal.createGroup",
       expect.objectContaining({
         joinPolicy: "invite",
-        stewards: [{ did: OTHER }],
       }),
     );
+    expect(vi.mocked(hostProcedure).mock.calls[0]?.[2]).not.toHaveProperty("stewards");
 
     await sendChatMessage(session(), `contact:${OTHER}`, "On my way");
     expect(pdsJson).toHaveBeenCalled();
   });
 
-  it("joins an existing contact group after an invite", async () => {
-    let member = false;
+  it("does not auto-join an existing contact group from a pending invite", async () => {
     vi.mocked(resolveHostHandle).mockResolvedValue(CONTACT);
-    vi.mocked(hostProcedure).mockImplementation(async (_session, method) => {
-      if (method === "org.atgrp.requestJoin") {
-        member = true;
-        return { status: "admitted" };
-      }
-      return {};
-    });
     vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
       if (method === "org.atgrp.internal.getActorGroups") {
-        return {
-          groups: member
-            ? [
-                {
-                  did: CONTACT,
-                  handle: "dm-pair.family-social-group-host.fly.dev",
-                  displayName: "Chat with them.bsky.social",
-                },
-              ]
-            : [],
-        };
+        return { groups: [] };
       }
-      if (method === "org.atgrp.internal.getGroup") {
-        return {
-          group: {
-            did: CONTACT,
-            handle: "dm-pair.family-social-group-host.fly.dev",
-            displayName: "Chat with them.bsky.social",
-            description: contactChatDescription("did:plc:me", OTHER),
-            memberCount: 2,
-          },
-          spaces: [
-            {
-              uri: `at:space/${CONTACT}/social.kinspaces.community/chat`,
-              spaceType: "social.kinspaces.community",
-            },
-          ],
-        };
-      }
-      if (method === "org.atgrp.internal.listMembers") {
-        return {
-          members: [{ actor: { did: "did:plc:me" } }, { actor: { did: OTHER } }],
-        };
-      }
-      if (method === "org.atgrp.internal.listSpaceRecords") return { records: [] };
       return {};
     });
 
     const result = await ensureContactChat(session(), OTHER);
-    expect(result.group?.did).toBe(CONTACT);
-    expect(hostProcedure).toHaveBeenCalledWith(
+    expect(result.group).toBeNull();
+    expect(result.blockers.join(" ")).toMatch(/Accept the contact request/);
+    expect(hostProcedure).not.toHaveBeenCalledWith(
       expect.anything(),
       "org.atgrp.requestJoin",
-      { group: CONTACT },
+      expect.anything(),
     );
   });
 
@@ -291,7 +255,6 @@ describe("contact Spaces", () => {
     });
 
     vi.mocked(resolveHostHandle).mockResolvedValue(CONTACT);
-    vi.mocked(hostProcedure).mockRejectedValue(new HostError(403, "JoinClosed", "invite"));
     await expect(ensureContactChat(session(), OTHER)).resolves.toMatchObject({
       group: null,
       blockers: [expect.stringMatching(/not a member/)],
@@ -302,6 +265,7 @@ describe("contact Spaces", () => {
     mockContactGroup({ members: ["did:plc:me"] });
     const result = await ensureContactChat(session(), OTHER);
     expect(groupSpaceProcedure).toHaveBeenCalled();
+    expect(result.group).toBeNull();
     expect(result.blockers.join(" ")).toMatch(/not in this chat yet/);
   });
 
@@ -351,7 +315,7 @@ describe("contact Spaces", () => {
     await expect(ensureOwnInbox(session())).resolves.toBeUndefined();
   });
 
-  it("retries create without stewards and joins after HandleTaken", async () => {
+  it("retries create and stays pending after HandleTaken", async () => {
     vi.mocked(hostQuery)
       .mockResolvedValueOnce({ groups: [] })
       .mockImplementation(async (_session, method) => {
@@ -387,9 +351,7 @@ describe("contact Spaces", () => {
         }
         return { records: [] };
       });
-    vi.mocked(hostProcedure)
-      .mockRejectedValueOnce(new Error("steward failed"))
-      .mockResolvedValueOnce({ did: CONTACT });
+    vi.mocked(hostProcedure).mockResolvedValueOnce({ did: CONTACT });
     await expect(ensureContactChat(session(), OTHER)).resolves.toMatchObject({
       group: { did: CONTACT },
     });
@@ -473,56 +435,22 @@ describe("contact Spaces", () => {
     });
   });
 
-  it("joins after a taken handle and keeps going when invites fail", async () => {
-    let member = false;
+  it("stays pending after a taken handle and keeps going when invites fail", async () => {
     vi.mocked(resolveHostHandle).mockResolvedValueOnce(null).mockResolvedValue(CONTACT);
     vi.mocked(hostProcedure).mockImplementation(async (_session, method) => {
       if (method === "org.atgrp.internal.createGroup") {
         throw new HostError(400, "HandleTaken", "taken");
       }
-      if (method === "org.atgrp.requestJoin") {
-        member = true;
-        return { status: "admitted" };
-      }
       return {};
     });
     vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
       if (method === "org.atgrp.internal.getActorGroups") {
-        return {
-          groups: member
-            ? [
-                {
-                  did: CONTACT,
-                  handle: "dm-pair.family-social-group-host.fly.dev",
-                  displayName: "Chat with them.bsky.social",
-                },
-              ]
-            : [],
-        };
-      }
-      if (method === "org.atgrp.internal.getGroup") {
-        return {
-          group: {
-            did: CONTACT,
-            handle: "dm-pair.family-social-group-host.fly.dev",
-            displayName: "Chat with them.bsky.social",
-            description: contactChatDescription("did:plc:me", OTHER),
-          },
-          spaces: [
-            {
-              uri: `at:space/${CONTACT}/social.kinspaces.community/chat`,
-              spaceType: "social.kinspaces.community",
-            },
-          ],
-        };
-      }
-      if (method === "org.atgrp.internal.listMembers") {
-        return { members: [{ actor: { did: "did:plc:me" } }, { actor: { did: OTHER } }] };
+        return { groups: [] };
       }
       return { records: [] };
     });
     await expect(ensureContactChat(session(), OTHER)).resolves.toMatchObject({
-      group: { did: CONTACT },
+      group: null,
     });
 
     vi.mocked(pdsJson).mockRejectedValue(new Error("inbox down"));
@@ -599,5 +527,187 @@ describe("contact Spaces", () => {
       group: null,
       blockers: [expect.stringMatching(/taken/)],
     });
+  });
+
+  it("keeps a handle invite pending and does not list the contact yet", async () => {
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("listRecords")) return { records: [] };
+      return { uri: "at://did:plc:me/social.familysocial.contact.state/abc" };
+    });
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: vi.mocked(hostProcedure).mock.calls.length
+            ? [
+                {
+                  did: CONTACT,
+                  handle: "dm-pair.family-social-group-host.fly.dev",
+                  displayName: "Chat with them.bsky.social",
+                },
+              ]
+            : [],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+            memberCount: 1,
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        return { members: [{ actor: { did: "did:plc:me" } }] };
+      }
+      return { records: [] };
+    });
+    vi.mocked(hostProcedure).mockResolvedValue({ did: CONTACT });
+
+    await expect(requestPendingContact(session(), OTHER)).resolves.toMatchObject({
+      did: OTHER,
+      pending: true,
+    });
+    expect(hostProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.internal.createGroup",
+      expect.not.objectContaining({ stewards: expect.anything() }),
+    );
+    await expect(listContactChatConversations(session())).resolves.toEqual([]);
+  });
+
+  it("notifies the inviter after the other person joins", async () => {
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("listRecords")) {
+        return {
+          records: [
+            {
+              uri: "at://pending",
+              value: {
+                peerDid: OTHER,
+                peerHandle: "them.bsky.social",
+                groupDid: CONTACT,
+                status: "pending",
+                createdAt: "2026-12-27T10:00:00.000Z",
+              },
+            },
+          ],
+        };
+      }
+      return {};
+    });
+    mockContactGroup();
+    const notices = await syncAcceptedContactNotices(session());
+    expect(notices).toEqual([
+      expect.objectContaining({ peerDid: OTHER, status: "accepted" }),
+    ]);
+  });
+
+  it("hides a removed contact and ends the chat for both members", async () => {
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("listRecords")) {
+        return {
+          records: [
+            {
+              uri: "at://removed",
+              value: {
+                peerDid: OTHER,
+                status: "removed",
+                createdAt: "2026-12-27T11:00:00.000Z",
+              },
+            },
+          ],
+        };
+      }
+      return {};
+    });
+    mockContactGroup();
+    vi.mocked(hostProcedure).mockResolvedValue({ tombstoned: true });
+    await expect(removeContactForBoth(session(), OTHER)).resolves.toBeUndefined();
+    expect(hostProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.leaveGroup",
+      { group: CONTACT },
+    );
+
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+            viewer: { member: true, roles: [{ role: "admin" }], actions: ["group.configure"] },
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        return { members: [{ actor: { did: "did:plc:me" } }, { actor: { did: OTHER } }] };
+      }
+      return {};
+    });
+    vi.mocked(hostProcedure).mockClear();
+    vi.mocked(hostProcedure).mockResolvedValue({ tombstoned: true });
+    await expect(removeContactForBoth(session(), OTHER)).resolves.toBeUndefined();
+    expect(hostProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.internal.deleteGroup",
+      { group: CONTACT },
+    );
+    mockContactGroup();
+    await expect(
+      hiddenContactDids(session(), [
+        {
+          did: CONTACT,
+          handle: "dm-pair.example",
+          name: "Chat with them",
+          description: contactChatDescription("did:plc:me", OTHER),
+          memberCount: 2,
+          kind: "messenger-only",
+          momentsSpace: null,
+          messengerSpace: null,
+        },
+      ]),
+    ).resolves.toEqual(new Set([OTHER]));
+  });
+
+  it("hides a contact when the other person removed the relationship", async () => {
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("repo=did%3Aplc%3Athem") || String(path).includes("repo=did:plc:them")) {
+        return {
+          records: [
+            {
+              uri: "at://their-removed",
+              value: {
+                peerDid: "did:plc:me",
+                status: "removed",
+                createdAt: "2026-12-27T12:00:00.000Z",
+              },
+            },
+          ],
+        };
+      }
+      if (String(path).includes("listRecords")) return { records: [] };
+      return {};
+    });
+    await expect(hiddenContactDids(session(), [], [OTHER])).resolves.toEqual(
+      new Set([OTHER]),
+    );
   });
 });

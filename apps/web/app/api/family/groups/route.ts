@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { removeGroupAsAdmin } from "@/lib/family/conversations";
+import { leaveGroupAsMember } from "@/lib/family/interactions";
 import { createFamilyGroup } from "@/lib/family/groups";
 import { familyErrorResponse } from "@/lib/family/http";
 import { requireGroupHostUrl } from "@/lib/family/host";
@@ -42,7 +43,12 @@ export async function DELETE(request: Request) {
     if (!group.startsWith("did:")) {
       return NextResponse.json({ error: "Choose a group." }, { status: 400 });
     }
-    await removeGroupAsAdmin(session, group);
+    const leave = new URL(request.url).searchParams.get("leave") === "1";
+    if (leave) {
+      await leaveGroupAsMember(session, group);
+    } else {
+      await removeGroupAsAdmin(session, group);
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     return familyErrorResponse(error);

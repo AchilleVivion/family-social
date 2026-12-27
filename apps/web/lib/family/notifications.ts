@@ -1,6 +1,8 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { loadFeed } from "./feed";
 import { HOME_VIEW_ID } from "./lexicons";
+import { listAcceptedContactNotices } from "./contact-state";
+import { syncAcceptedContactNotices } from "./contacts";
 import { listContactRequests, listPendingInvites } from "./interactions";
 import type { NoticeItem, NotificationsResponse } from "./types";
 
@@ -25,6 +27,18 @@ export async function loadNotifications(
     );
   }
 
+  let acceptedContacts: Awaited<ReturnType<typeof listAcceptedContactNotices>> = [];
+  try {
+    acceptedContacts = await syncAcceptedContactNotices(session);
+  } catch (error) {
+    blockers.push(
+      error instanceof Error
+        ? error.message
+        : "Could not read contact acceptance notices.",
+    );
+    acceptedContacts = await listAcceptedContactNotices(session);
+  }
+
   const notices: NoticeItem[] = [
     ...invites.map((invite) => ({
       id: `invite:${invite.groupDid}`,
@@ -39,6 +53,13 @@ export async function loadNotifications(
       title: request.name,
       preview: request.message || "Contact request",
       createdAt: request.createdAt,
+    })),
+    ...acceptedContacts.map((item) => ({
+      id: `contact-accepted:${item.peerDid}`,
+      kind: "contact-accepted" as const,
+      title: item.peerHandle || item.peerDid,
+      preview: `${item.peerHandle || item.peerDid} accepted your contact request. You are now contacts.`,
+      createdAt: item.createdAt,
     })),
   ];
 

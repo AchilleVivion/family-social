@@ -9,11 +9,14 @@ type UpdatesMock = {
   deleteDelayMs: number;
   notices: Array<{
     id: string;
-    kind: "invite" | "contact-request" | "moment";
+    kind: "invite" | "contact-request" | "contact-accepted" | "moment";
     title: string;
     preview: string;
     createdAt: string;
   }>;
+  viewerIsAdmin: boolean;
+  leftGroups: string[];
+  conversations: Array<Record<string, unknown>>;
   contactRequests: Array<{
     groupDid: string;
     handle: string;
@@ -31,6 +34,9 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
     deleteDelayMs: 0,
     notices: [],
     contactRequests: [],
+    viewerIsAdmin: true,
+    leftGroups: [],
+    conversations: [],
   };
   let familyConversationName = "The Family";
 
@@ -54,7 +60,9 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        groups: [
+        groups: mock.leftGroups.includes(FAMILY_DID)
+          ? []
+          : [
           {
             did: FAMILY_DID,
             handle: "the-family.family-social-group-host.fly.dev",
@@ -64,11 +72,13 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
             kind: "famileo",
             momentsSpace: `at:space/${FAMILY_DID}/social.grain.group.pool/self`,
             messengerSpace: `at:space/${FAMILY_DID}/social.kinspaces.community/chat`,
-            viewerIsAdmin: true,
-            viewerCanInvite: true,
+            viewerIsAdmin: mock.viewerIsAdmin,
+            viewerCanInvite: mock.viewerIsAdmin,
           },
         ],
-        conversations: [
+        conversations: (mock.conversations.length
+          ? mock.conversations
+          : [
           {
             id: "contact:did:plc:priya",
             kind: "contact",
@@ -81,7 +91,7 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
             kind: "famileo-group",
             name: familyConversationName,
             groupDid: FAMILY_DID,
-            viewerIsAdmin: true,
+            viewerIsAdmin: mock.viewerIsAdmin,
             lastMessageAt: "2026-12-26T11:00:00.000Z",
           },
           {
@@ -89,10 +99,10 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
             kind: "messenger-group",
             name: "Cousins",
             groupDid: "did:plc:cousins",
-            viewerIsAdmin: true,
+            viewerIsAdmin: mock.viewerIsAdmin,
             lastMessageAt: "2026-12-26T09:00:00.000Z",
           },
-        ],
+        ]).filter((item) => !item.groupDid || !mock.leftGroups.includes(String(item.groupDid))),
         invites: [],
         contactRequests: mock.contactRequests,
         canCreateGroup: true,
@@ -125,11 +135,11 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        viewerCanInvite: true,
-        viewerIsAdmin: true,
+        viewerCanInvite: mock.viewerIsAdmin,
+        viewerIsAdmin: mock.viewerIsAdmin,
         viewerDid: "did:plc:testfamily",
         members: [
-          { did: "did:plc:testfamily", handle: "alex.bsky.social", isAdmin: true },
+          { did: "did:plc:testfamily", handle: "alex.bsky.social", isAdmin: mock.viewerIsAdmin },
           { did: "did:plc:them", handle: "them.bsky.social", isAdmin: false },
         ],
       }),
@@ -217,7 +227,32 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
       body: JSON.stringify({ ok: true }),
     });
   });
-  await page.route("**/api/family/contacts", async (route) => {
+  await page.route("**/api/family/contacts**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      if (mock.deleteDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, mock.deleteDelayMs));
+      }
+      mock.conversations = mock.conversations.filter(
+        (item) => item.id !== "contact:did:plc:priya",
+      );
+      if (!mock.conversations.length) {
+        mock.conversations = [
+          {
+            id: `group:${FAMILY_DID}`,
+            kind: "famileo-group",
+            name: familyConversationName,
+            groupDid: FAMILY_DID,
+            viewerIsAdmin: mock.viewerIsAdmin,
+          },
+        ];
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
     if (mock.contactFail) {
       await route.fulfill({
         status: 500,
@@ -237,6 +272,36 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
       if (mock.deleteDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, mock.deleteDelayMs));
       }
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("leave") === "1") {
+        const left = url.searchParams.get("group");
+        if (left) mock.leftGroups.push(left);
+        const current = mock.conversations.length
+          ? mock.conversations
+          : [
+              {
+                id: "contact:did:plc:priya",
+                kind: "contact",
+                name: "Priya",
+                did: "did:plc:priya",
+              },
+              {
+                id: `group:${FAMILY_DID}`,
+                kind: "famileo-group",
+                name: familyConversationName,
+                groupDid: FAMILY_DID,
+                viewerIsAdmin: mock.viewerIsAdmin,
+              },
+              {
+                id: "group:did:plc:cousins",
+                kind: "messenger-group",
+                name: "Cousins",
+                groupDid: "did:plc:cousins",
+                viewerIsAdmin: mock.viewerIsAdmin,
+              },
+            ];
+        mock.conversations = current.filter((item) => item.groupDid !== left);
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -247,6 +312,11 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
     await route.fallback();
   });
   await page.route("**/api/family/invite", async (route) => {
+    const body = route.request().postDataJSON() as { accept?: boolean; decline?: boolean };
+    if (body.accept || body.decline) {
+      mock.contactRequests = [];
+      mock.notices = mock.notices.filter((item) => item.kind !== "contact-request");
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -349,6 +419,83 @@ test("messages plus can request a contact and notifications accept it", async ({
   await page.getByRole("button", { name: "Notifications" }).click();
   await expect(page.getByTestId("contact-request-notifications")).toBeVisible();
   await page.getByTestId("contact-request-notifications").getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByTestId("contact-request-notifications")).toHaveCount(0);
+});
+
+test("invitee can decline a contact request and inviter sees the acceptance notice", async ({
+  page,
+}) => {
+  const mock = await mockSignedIn(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  mock.contactRequests = [
+    {
+      groupDid: "did:plc:contactreq",
+      handle: "dm-abcd.family-social-group-host.fly.dev",
+      name: "testchichou3.bsky.social",
+      message: "FamilySocial contact request from testchichou3.bsky.social",
+      createdAt: "2026-12-26T12:00:00.000Z",
+    },
+  ];
+  mock.notices = [
+    {
+      id: "contact:did:plc:contactreq",
+      kind: "contact-request",
+      title: "testchichou3.bsky.social",
+      preview: "Contact request",
+      createdAt: "2026-12-26T12:00:00.000Z",
+    },
+  ];
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await expect(page.getByTestId("contact-request-notifications")).toBeVisible();
+  await page.getByTestId("contact-request-notifications").getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByTestId("contact-request-notifications")).toHaveCount(0);
+
+  mock.notices = [
+    {
+      id: "contact-accepted:did:plc:priya",
+      kind: "contact-accepted",
+      title: "Priya",
+      preview: "Priya accepted your contact request. You are now contacts.",
+      createdAt: "2026-12-26T13:00:00.000Z",
+    },
+  ];
+  await expect(page.getByTestId("contact-accepted-notifications")).toBeVisible({ timeout: 8000 });
+  await expect(
+    page.getByTestId("contact-accepted-notifications").getByText("Priya accepted your contact request. You are now contacts."),
+  ).toBeVisible();
+});
+
+test("a non-admin can leave a messages group and a user can remove a contact", async ({
+  page,
+}) => {
+  const mock = await mockSignedIn(page);
+  mock.viewerIsAdmin = false;
+  mock.deleteDelayMs = 400;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  page.on("dialog", (dialog) => dialog.accept());
+
+  await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
+  await page.getByTestId("moments-group-settings").click();
+  await expect(page.getByRole("button", { name: "Remove group" })).toHaveCount(0);
+  await page.getByTestId("leave-group").click();
+  await expect(page.getByRole("button", { name: "Leaving…" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ })).toHaveCount(0);
+  await expect(page.getByTestId("conversation-settings-modal")).toBeHidden();
+
+  await page.getByTestId("chat-list").getByRole("button", { name: /Cousins/ }).click();
+  await page.getByTestId("conversation-settings").click();
+  await page.getByTestId("leave-group").click();
+  await expect(page.getByTestId("conversation-settings-modal")).toBeHidden();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /Cousins/ })).toHaveCount(0);
+
+  await page.getByTestId("chat-list").getByRole("button", { name: /Priya/ }).click();
+  await page.getByTestId("conversation-settings").click();
+  await page.getByTestId("remove-contact").click();
+  await expect(page.getByRole("button", { name: "Removing…" })).toBeVisible();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /Priya/ })).toHaveCount(0);
+  await expect(page.getByTestId("conversation-settings-modal")).toBeHidden();
 });
 
 test("a group admin can remove a messages group", async ({ page }) => {

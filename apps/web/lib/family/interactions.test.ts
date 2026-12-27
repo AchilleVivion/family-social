@@ -44,6 +44,8 @@ import {
   requestContactByHandle,
   removeMemberFromGroup,
   reactionRecordKey,
+  declineGroupInvite,
+  leaveGroupAsMember,
 } from "./interactions";
 
 const FAMILY = "did:plc:nl5y4jupavzzoztaodxcmm5k";
@@ -391,5 +393,44 @@ describe("moment interactions", () => {
     await expect(reactToMoment(session(), FAMILY, "at:space/photo", "👍")).rejects.toThrow(
       /moments Space|Forbidden/,
     );
+  });
+
+  it("declines a waiting invite without joining", async () => {
+    await declineGroupInvite(session(), FAMILY);
+    expect(hostProcedure).toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.internal.declineInvite",
+      { group: FAMILY },
+    );
+    expect(hostProcedure).not.toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.requestJoin",
+      expect.anything(),
+    );
+  });
+
+  it("lets a non-admin leave a group", async () => {
+    mockGroup({ admin: false });
+    await leaveGroupAsMember(session(), FAMILY);
+    expect(hostProcedure).toHaveBeenCalledWith(expect.anything(), "org.atgrp.leaveGroup", {
+      group: FAMILY,
+    });
+  });
+
+  it("refuses leave from a group administrator", async () => {
+    await expect(leaveGroupAsMember(session(), FAMILY)).rejects.toThrow(/administrator/);
+    expect(hostProcedure).not.toHaveBeenCalledWith(
+      expect.anything(),
+      "org.atgrp.leaveGroup",
+      expect.anything(),
+    );
+  });
+
+  it("reports decline and leave host failures", async () => {
+    vi.mocked(hostProcedure).mockRejectedValue(new Error("nope"));
+    await expect(declineGroupInvite(session(), FAMILY)).rejects.toThrow(/decline/);
+    mockGroup({ admin: false });
+    await expect(leaveGroupAsMember(session(), FAMILY)).rejects.toThrow(/leave/);
+    await expect(declineGroupInvite(session(), "did:plc:missing")).rejects.toThrow(/no longer/);
   });
 });

@@ -9,10 +9,14 @@ vi.mock("@/lib/atproto/session", async () => {
 vi.mock("@/lib/family/interactions", () => ({
   requestContactByHandle: vi.fn(),
 }));
+vi.mock("@/lib/family/contacts", () => ({
+  removeContactForBoth: vi.fn(),
+}));
 
 import { requireMemberSession } from "@/lib/atproto/session";
+import { removeContactForBoth } from "@/lib/family/contacts";
 import { requestContactByHandle } from "@/lib/family/interactions";
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 describe("POST /api/family/contacts", () => {
   beforeEach(() => {
@@ -34,6 +38,7 @@ describe("POST /api/family/contacts", () => {
   it("requests a contact", async () => {
     vi.mocked(requestContactByHandle).mockResolvedValue({
       did: "did:plc:them",
+      pending: true,
       blockers: [],
     });
     const response = await POST(
@@ -56,5 +61,30 @@ describe("POST /api/family/contacts", () => {
       }),
     );
     expect(response.status).toBe(500);
+  });
+});
+
+describe("DELETE /api/family/contacts", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requireMemberSession).mockResolvedValue({ did: "did:plc:me" } as never);
+  });
+
+  it("requires a contact DID", async () => {
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/contacts", { method: "DELETE" }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("removes a contact for both people", async () => {
+    vi.mocked(removeContactForBoth).mockResolvedValue();
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/contacts?did=did:plc:them", {
+        method: "DELETE",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(removeContactForBoth).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
   });
 });

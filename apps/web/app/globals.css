@@ -1351,6 +1351,19 @@ textarea:focus-visible {
   gap: 0.45rem;
 }
 
+.accept-invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.settings-list .decline-invite {
+  background: transparent;
+  color: var(--purple);
+  border: 1px solid var(--line);
+}
+
 .danger-button {
   min-height: 2.4rem;
   border: 0;

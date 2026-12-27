@@ -740,6 +740,11 @@ export function ConversationSettingsModal({
   onClose,
   onSaved,
   onRemovedGroup,
+  onLeftGroup,
+  onRemovedContact,
+  onOptimisticLeave,
+  onOptimisticRemoveContact,
+  onRestoreLists,
   onMembersChanged,
 }: Readonly<{
   conversation: Conversation;
@@ -749,6 +754,11 @@ export function ConversationSettingsModal({
   onClose: () => void;
   onSaved: (next: { name: string; icon?: string }) => Promise<void> | void;
   onRemovedGroup?: () => Promise<void> | void;
+  onLeftGroup?: () => Promise<void> | void;
+  onRemovedContact?: () => Promise<void> | void;
+  onOptimisticLeave?: () => void;
+  onOptimisticRemoveContact?: () => void;
+  onRestoreLists?: () => void;
   onMembersChanged?: () => void;
 }>) {
   const { t } = usePreferences();
@@ -758,8 +768,14 @@ export function ConversationSettingsModal({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [removingContact, setRemovingContact] = useState(false);
   const isGroup = conversation.kind !== "contact";
-  const canRemoveGroup = Boolean(isGroup && group?.viewerIsAdmin);
+  const groupDid = group?.did ?? conversation.groupDid;
+  const viewerIsAdmin = Boolean(group?.viewerIsAdmin ?? conversation.viewerIsAdmin);
+  const canRemoveGroup = Boolean(isGroup && groupDid && viewerIsAdmin);
+  const canLeaveGroup = Boolean(isGroup && groupDid && !viewerIsAdmin);
+  const canRemoveContact = conversation.kind === "contact" && Boolean(conversation.did);
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -785,12 +801,12 @@ export function ConversationSettingsModal({
   }
 
   async function removeGroup() {
-    if (!group || !window.confirm(t("confirmRemoveGroup"))) return;
+    if (!groupDid || !window.confirm(t("confirmRemoveGroup"))) return;
     setRemoving(true);
     setError(null);
     try {
       await readJson(
-        await fetch(`/api/family/groups?group=${encodeURIComponent(group.did)}`, {
+        await fetch(`/api/family/groups?group=${encodeURIComponent(groupDid)}`, {
           method: "DELETE",
         }),
       );
@@ -800,6 +816,51 @@ export function ConversationSettingsModal({
       setError(removeError instanceof Error ? removeError.message : t("couldNotRemoveGroup"));
     } finally {
       setRemoving(false);
+    }
+  }
+
+  async function leaveThisGroup() {
+    if (!groupDid || !window.confirm(t("confirmLeaveGroup"))) return;
+    setLeaving(true);
+    setError(null);
+    onOptimisticLeave?.();
+    try {
+      await readJson(
+        await fetch(
+          `/api/family/groups?group=${encodeURIComponent(groupDid)}&leave=1`,
+          { method: "DELETE" },
+        ),
+      );
+      await onLeftGroup?.();
+      onClose();
+    } catch (leaveError) {
+      onRestoreLists?.();
+      setError(leaveError instanceof Error ? leaveError.message : t("couldNotLeaveGroup"));
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  async function removeThisContact() {
+    if (!conversation.did || !window.confirm(t("confirmRemoveContact"))) return;
+    setRemovingContact(true);
+    setError(null);
+    onOptimisticRemoveContact?.();
+    try {
+      await readJson(
+        await fetch(`/api/family/contacts?did=${encodeURIComponent(conversation.did)}`, {
+          method: "DELETE",
+        }),
+      );
+      await onRemovedContact?.();
+      onClose();
+    } catch (removeError) {
+      onRestoreLists?.();
+      setError(
+        removeError instanceof Error ? removeError.message : t("couldNotRemoveContact"),
+      );
+    } finally {
+      setRemovingContact(false);
     }
   }
 
@@ -874,6 +935,34 @@ export function ConversationSettingsModal({
             onClick={() => void removeGroup()}
           >
             {removing ? t("removing") : t("removeGroup")}
+          </button>
+        </div>
+      ) : null}
+      {canLeaveGroup ? (
+        <div className="danger-panel">
+          <p className="muted">{t("leaveGroupHelp")}</p>
+          <button
+            type="button"
+            className="danger-button"
+            data-testid="leave-group"
+            disabled={leaving}
+            onClick={() => void leaveThisGroup()}
+          >
+            {leaving ? t("leaving") : t("leaveGroup")}
+          </button>
+        </div>
+      ) : null}
+      {canRemoveContact ? (
+        <div className="danger-panel">
+          <p className="muted">{t("removeContactHelp")}</p>
+          <button
+            type="button"
+            className="danger-button"
+            data-testid="remove-contact"
+            disabled={removingContact}
+            onClick={() => void removeThisContact()}
+          >
+            {removingContact ? t("removing") : t("removeContact")}
           </button>
         </div>
       ) : null}
