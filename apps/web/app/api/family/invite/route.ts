@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
-import { acceptGroupInvite, inviteMemberToGroup } from "@/lib/family/interactions";
+import {
+  acceptGroupInvite,
+  declineGroupInvite,
+  inviteMemberToGroup,
+} from "@/lib/family/interactions";
 
 export async function POST(request: Request) {
   try {
@@ -10,6 +14,7 @@ export async function POST(request: Request) {
       group?: string;
       handle?: string;
       accept?: boolean;
+      decline?: boolean;
     };
     const group = body.group?.trim() ?? "";
     if (!group.startsWith("did:")) {
@@ -17,6 +22,10 @@ export async function POST(request: Request) {
     }
     if (body.accept) {
       await acceptGroupInvite(session, group);
+      return NextResponse.json({ ok: true });
+    }
+    if (body.decline) {
+      await declineGroupInvite(session, group);
       return NextResponse.json({ ok: true });
     }
     const handle = body.handle?.trim() ?? "";

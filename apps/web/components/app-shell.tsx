@@ -271,12 +271,24 @@ export function AppShell() {
     noticesPrimedRef.current = result.primed;
     const unseen = next.filter((item) => item.kind !== "moment" || result.incoming.includes(item.id));
     const pending = next.filter(
-      (item) => item.kind === "invite" || item.kind === "contact-request" || result.incoming.includes(item.id),
+      (item) =>
+        item.kind === "invite" ||
+        item.kind === "contact-request" ||
+        item.kind === "contact-accepted" ||
+        result.incoming.includes(item.id),
     );
     setNoticeCount(menuIdRef.current === "notifications" ? 0 : pending.length || unseen.length);
     const latestId = result.incoming.at(-1);
     const latest = next.find((item) => item.id === latestId);
-    if (latest) showToast({ title: latest.title, preview: latest.preview });
+    if (latest) {
+      showToast({
+        title: latest.title,
+        preview:
+          latest.kind === "contact-accepted"
+            ? t("contactAccepted", { name: latest.title })
+            : latest.preview,
+      });
+    }
     if (menuIdRef.current === "notifications") {
       for (const item of next) seenNoticesRef.current[item.id] = true;
       setNoticeCount(0);
@@ -601,6 +613,31 @@ export function AppShell() {
     }
   }
 
+  function dropGroupFromLists(groupDid: string) {
+    setBootstrap((current) =>
+      current
+        ? {
+            ...current,
+            groups: current.groups.filter((group) => group.did !== groupDid),
+            conversations: current.conversations.filter(
+              (item) => item.groupDid !== groupDid,
+            ),
+          }
+        : current,
+    );
+  }
+
+  function dropContactFromLists(did: string) {
+    setBootstrap((current) =>
+      current
+        ? {
+            ...current,
+            conversations: current.conversations.filter((item) => item.did !== did),
+          }
+        : current,
+    );
+  }
+
   function patchConversation(chat: string, next: { name: string; icon?: string }) {
     setBootstrap((current) => {
       if (!current) return current;
@@ -790,6 +827,34 @@ export function AppShell() {
             await refreshFeed(groupId);
             await refreshNotifications();
           }}
+          onOptimisticAccept={(groupDid) => {
+            const request = bootstrap?.contactRequests.find(
+              (item) => item.groupDid === groupDid,
+            );
+            if (!request?.did) return;
+            setBootstrap((current) => {
+              if (!current) return current;
+              if (current.conversations.some((item) => item.did === request.did)) {
+                return current;
+              }
+              return {
+                ...current,
+                conversations: [
+                  {
+                    id: `contact:${request.did}`,
+                    kind: "contact",
+                    name: request.name,
+                    handle: request.handle,
+                    did: request.did,
+                  },
+                  ...current.conversations,
+                ],
+              };
+            });
+          }}
+          onRestoreLists={() => {
+            void refreshBootstrap();
+          }}
           onMembersChanged={() => {
             void refreshBootstrap();
           }}
@@ -798,6 +863,11 @@ export function AppShell() {
             if (chatId === `group:${removedDid}`) closeChat();
             await refreshBootstrap();
             await refreshFeed(groupId === removedDid ? HOME_VIEW_ID : groupId);
+          }}
+          onOptimisticLeave={(leftDid) => {
+            dropGroupFromLists(leftDid);
+            if (groupId === leftDid) selectGroup(HOME_VIEW_ID);
+            if (chatId === `group:${leftDid}`) closeChat();
           }}
         />
         <MessagesPane
@@ -842,6 +912,25 @@ export function AppShell() {
             closeChat();
             if (groupId === removedDid) selectGroup(HOME_VIEW_ID);
             await refreshBootstrap();
+          }}
+          onLeftGroup={async (leftDid) => {
+            closeChat();
+            if (groupId === leftDid) selectGroup(HOME_VIEW_ID);
+            await refreshBootstrap();
+          }}
+          onOptimisticLeave={(leftDid) => {
+            dropGroupFromLists(leftDid);
+            if (groupId === leftDid) selectGroup(HOME_VIEW_ID);
+          }}
+          onRemovedContact={async () => {
+            closeChat();
+            await refreshBootstrap();
+          }}
+          onOptimisticRemoveContact={(did) => {
+            dropContactFromLists(did);
+          }}
+          onRestoreLists={() => {
+            void refreshBootstrap();
           }}
         />
       </div>
@@ -1179,8 +1268,11 @@ function CenterPane({
   onReact,
   onComment,
   onAcceptedInvite,
+  onOptimisticAccept,
+  onRestoreLists,
   onMembersChanged,
   onRemovedGroup,
+  onOptimisticLeave,
 }: Readonly<{
   phonePane: PhonePane;
   menuId: MenuId;
@@ -1203,8 +1295,11 @@ function CenterPane({
   onReact: (moment: Moment, emoji: string | null) => Promise<void>;
   onComment: (moment: Moment, text: string) => Promise<void>;
   onAcceptedInvite: () => Promise<void>;
+  onOptimisticAccept: (groupDid: string) => void;
+  onRestoreLists: () => void;
   onMembersChanged: () => void;
   onRemovedGroup: (groupDid: string) => Promise<void>;
+  onOptimisticLeave: (groupDid: string) => void;
 }>) {
   const { t } = usePreferences();
   const [membersOpen, setMembersOpen] = useState(false);
@@ -1214,6 +1309,10 @@ function CenterPane({
     : memberCount;
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTarget, setSettingsTarget] = useState<{
+    group: FamilyGroup;
+    conversation: Conversation;
+  } | null>(null);
   const [openMoment, setOpenMoment] = useState<OpenMoment | null>(null);
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -1271,13 +1370,20 @@ function CenterPane({
             >
               {t("membersCount", { count: shownMemberCount })}
             </button>
-            {selectedGroup.viewerIsAdmin ? (
+            {selectedGroup ? (
               <button
                 type="button"
                 className="cog-button"
                 aria-label={t("conversationSettings")}
                 data-testid="moments-group-settings"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => {
+                  if (!selectedGroup || !selectedConversation) return;
+                  setSettingsTarget({
+                    group: selectedGroup,
+                    conversation: selectedConversation,
+                  });
+                  setSettingsOpen(true);
+                }}
               >
                 <SettingsGear />
               </button>
@@ -1335,6 +1441,8 @@ function CenterPane({
               contactRequests={contactRequests}
               notices={notices}
               onAcceptedInvite={onAcceptedInvite}
+              onOptimisticAccept={onOptimisticAccept}
+              onRestoreLists={onRestoreLists}
             />
           </div>
         )}
@@ -1356,15 +1464,21 @@ function CenterPane({
           }}
         />
       ) : null}
-      {settingsOpen && selectedGroup && selectedConversation ? (
+      {settingsOpen && settingsTarget ? (
         <ConversationSettingsModal
-          conversation={selectedConversation}
-          group={selectedGroup}
+          conversation={settingsTarget.conversation}
+          group={settingsTarget.group}
           contacts={contacts}
           viewerDid={profile.did}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsTarget(null);
+          }}
           onSaved={() => onMembersChanged()}
-          onRemovedGroup={() => onRemovedGroup(selectedGroup.did)}
+          onRemovedGroup={() => onRemovedGroup(settingsTarget.group.did)}
+          onLeftGroup={() => onRemovedGroup(settingsTarget.group.did)}
+          onOptimisticLeave={() => onOptimisticLeave(settingsTarget.group.did)}
+          onRestoreLists={onRestoreLists}
           onMembersChanged={onMembersChanged}
         />
       ) : null}
@@ -1415,6 +1529,11 @@ function MessagesPane({
   onCreated,
   onConversationSaved,
   onRemovedGroup,
+  onLeftGroup,
+  onRemovedContact,
+  onOptimisticLeave,
+  onOptimisticRemoveContact,
+  onRestoreLists,
 }: Readonly<{
   phonePane: PhonePane;
   chatOpen: boolean;
@@ -1439,10 +1558,19 @@ function MessagesPane({
   onCreated: () => Promise<void>;
   onConversationSaved: (next: { name: string; icon?: string }) => Promise<void>;
   onRemovedGroup: (groupDid: string) => Promise<void>;
+  onLeftGroup: (groupDid: string) => Promise<void>;
+  onRemovedContact: () => Promise<void>;
+  onOptimisticLeave: (groupDid: string) => void;
+  onOptimisticRemoveContact: (did: string) => void;
+  onRestoreLists: () => void;
 }>) {
   const { t } = usePreferences();
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsConversation, setSettingsConversation] = useState<Conversation | null>(
+    null,
+  );
+  const [settingsGroup, setSettingsGroup] = useState<FamilyGroup | null>(null);
   const [sending, setSending] = useState(false);
 
   function kindLabel(kind: Conversation["kind"]) {
@@ -1539,7 +1667,12 @@ function MessagesPane({
                 className="cog-button"
                 aria-label={t("conversationSettings")}
                 data-testid="conversation-settings"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => {
+                  if (!conversation) return;
+                  setSettingsConversation(conversation);
+                  setSettingsGroup(conversationGroup);
+                  setSettingsOpen(true);
+                }}
               >
                 <SettingsGear />
               </button>
@@ -1642,19 +1775,42 @@ function MessagesPane({
           onCreated={onCreated}
         />
       ) : null}
-      {settingsOpen && conversation ? (
+      {settingsOpen && settingsConversation ? (
         <ConversationSettingsModal
-          conversation={conversation}
-          group={conversationGroup}
+          conversation={settingsConversation}
+          group={settingsGroup}
           contacts={conversations}
           viewerDid={profile.did}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsConversation(null);
+            setSettingsGroup(null);
+          }}
           onSaved={onConversationSaved}
           onRemovedGroup={
-            conversation.groupDid
-              ? () => onRemovedGroup(conversation.groupDid as string)
+            settingsConversation.groupDid
+              ? () => onRemovedGroup(settingsConversation.groupDid as string)
               : undefined
           }
+          onLeftGroup={
+            settingsConversation.groupDid
+              ? () => onLeftGroup(settingsConversation.groupDid as string)
+              : undefined
+          }
+          onRemovedContact={
+            settingsConversation.kind === "contact" ? () => onRemovedContact() : undefined
+          }
+          onOptimisticLeave={
+            settingsConversation.groupDid
+              ? () => onOptimisticLeave(settingsConversation.groupDid as string)
+              : undefined
+          }
+          onOptimisticRemoveContact={
+            settingsConversation.did
+              ? () => onOptimisticRemoveContact(settingsConversation.did as string)
+              : undefined
+          }
+          onRestoreLists={onRestoreLists}
           onMembersChanged={() => {
             void onCreated();
           }}
@@ -1701,36 +1857,60 @@ function PhoneTabs({
 function AcceptInviteButton({
   groupDid,
   onAcceptedInvite,
+  onOptimisticAccept,
+  onRestoreLists,
 }: Readonly<{
   groupDid: string;
   onAcceptedInvite: () => Promise<void>;
+  onOptimisticAccept: (groupDid: string) => void;
+  onRestoreLists: () => void;
 }>) {
   const { t } = usePreferences();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"accept" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function accept() {
-    setPending(true);
+  async function respond(kind: "accept" | "decline") {
+    setPending(kind);
     setError(null);
+    if (kind === "accept") onOptimisticAccept(groupDid);
     try {
       await readJson(
         await fetch("/api/family/invite", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ group: groupDid, accept: true }),
+          body: JSON.stringify({
+            group: groupDid,
+            accept: kind === "accept",
+            decline: kind === "decline",
+          }),
         }),
       );
       await onAcceptedInvite();
     } catch (acceptError) {
-      setError(acceptError instanceof Error ? acceptError.message : t("couldNotAcceptInvite"));
-      setPending(false);
+      onRestoreLists();
+      setError(
+        acceptError instanceof Error
+          ? acceptError.message
+          : kind === "accept"
+            ? t("couldNotAcceptInvite")
+            : t("couldNotDeclineInvite"),
+      );
+      setPending(null);
     }
   }
 
   return (
     <span className="accept-invite">
-      <button type="button" disabled={pending} onClick={() => void accept()}>
-        {pending ? t("accepting") : t("accept")}
+      <button type="button" disabled={Boolean(pending)} onClick={() => void respond("accept")}>
+        {pending === "accept" ? t("accepting") : t("accept")}
+      </button>
+      <button
+        type="button"
+        className="decline-invite"
+        disabled={Boolean(pending)}
+        onClick={() => void respond("decline")}
+      >
+        {pending === "decline" ? t("decliningInvite") : t("declineInvite")}
       </button>
       {error ? <small className="login-error">{error}</small> : null}
     </span>
@@ -1747,6 +1927,8 @@ function CenterContent({
   contactRequests,
   notices,
   onAcceptedInvite,
+  onOptimisticAccept,
+  onRestoreLists,
 }: Readonly<{
   menuId: MenuId;
   groupName: string;
@@ -1757,6 +1939,8 @@ function CenterContent({
   contactRequests: ContactRequest[];
   notices: NoticeItem[];
   onAcceptedInvite: () => Promise<void>;
+  onOptimisticAccept: (groupDid: string) => void;
+  onRestoreLists: () => void;
 }>) {
   const { t, language, theme, setLanguage, setTheme } = usePreferences();
   if (menuId === "profile") {
@@ -1814,7 +1998,8 @@ function CenterContent({
   const empty =
     invites.length === 0 &&
     contactRequests.length === 0 &&
-    notices.filter((item) => item.kind === "moment").length === 0 &&
+    notices.filter((item) => item.kind === "moment" || item.kind === "contact-accepted")
+      .length === 0 &&
     notifications.length === 0;
 
   return (
@@ -1830,6 +2015,8 @@ function CenterContent({
               <AcceptInviteButton
                 groupDid={invite.groupDid}
                 onAcceptedInvite={onAcceptedInvite}
+                onOptimisticAccept={onOptimisticAccept}
+                onRestoreLists={onRestoreLists}
               />
             </li>
           ))}
@@ -1843,9 +2030,20 @@ function CenterContent({
               <AcceptInviteButton
                 groupDid={request.groupDid}
                 onAcceptedInvite={onAcceptedInvite}
+                onOptimisticAccept={onOptimisticAccept}
+                onRestoreLists={onRestoreLists}
               />
             </li>
           ))}
+        </ul>
+      ) : null}
+      {notices.some((item) => item.kind === "contact-accepted") ? (
+        <ul className="settings-list" data-testid="contact-accepted-notifications">
+          {notices
+            .filter((item) => item.kind === "contact-accepted")
+            .map((item) => (
+              <li key={item.id}>{t("contactAccepted", { name: item.title })}</li>
+            ))}
         </ul>
       ) : null}
       {notificationsLoading ? (

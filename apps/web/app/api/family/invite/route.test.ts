@@ -8,11 +8,16 @@ vi.mock("@/lib/atproto/session", async () => {
 });
 vi.mock("@/lib/family/interactions", () => ({
   acceptGroupInvite: vi.fn(),
+  declineGroupInvite: vi.fn(),
   inviteMemberToGroup: vi.fn(),
 }));
 
 import { requireMemberSession } from "@/lib/atproto/session";
-import { acceptGroupInvite, inviteMemberToGroup } from "@/lib/family/interactions";
+import {
+  acceptGroupInvite,
+  declineGroupInvite,
+  inviteMemberToGroup,
+} from "@/lib/family/interactions";
 import { POST } from "./route";
 
 describe("/api/family/invite", () => {
@@ -65,6 +70,19 @@ describe("/api/family/invite", () => {
       }),
     );
     expect(response.status).toBe(200);
+  });
+
+  it("declines an invite", async () => {
+    vi.mocked(declineGroupInvite).mockResolvedValue(undefined);
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/invite", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ group: "did:plc:family", decline: true }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(declineGroupInvite).toHaveBeenCalled();
   });
 
   it("returns an error when invite fails", async () => {

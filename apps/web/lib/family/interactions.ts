@@ -4,10 +4,12 @@ import { normalizeHandleOrDid } from "@/lib/atproto/handle";
 import type { MemberSession } from "@/lib/atproto/session";
 import {
   createMemberSpaceRecord,
+  declineInvite,
   deleteMemberSpaceRecord,
   ejectGroupMember,
   ensureGroupSpaces,
   inviteToGroup,
+  leaveGroup,
   listActorInvites,
   listMembers,
   loadFamilyGroup,
@@ -21,8 +23,10 @@ import {
   ADMIN_ROLE,
   MOMENTS_COMMENT_COLLECTION,
   MOMENTS_REACTION_COLLECTION,
+  isContactChatDescription,
 } from "./lexicons";
-import { ensureContactChat } from "./contacts";
+import { inviterFromContactInvite, requestPendingContact } from "./contacts";
+import { saveContactRelation } from "./contact-state";
 import type { ContactRequest, FamilyInvite, GroupMember } from "./types";
 
 const FAMILY_INVITE_MESSAGE = "FamilySocial group invite";
@@ -180,7 +184,7 @@ export async function listContactRequests(
     .map((invite) => ({
       groupDid: invite.did,
       handle: invite.handle,
-      name: invite.name,
+      name: inviterFromContactInvite(invite.message) || invite.name,
       message: invite.message,
       createdAt: invite.createdAt,
     }));
@@ -189,16 +193,19 @@ export async function listContactRequests(
 export async function requestContactByHandle(
   session: MemberSession,
   handleOrDid: string,
-): Promise<{ did: string; blockers: string[] }> {
+): Promise<{ did: string; pending: boolean; blockers: string[] }> {
   const inviteeDid = await resolveInviteeDid(handleOrDid);
   if (inviteeDid === session.did) {
     throw new Error("You cannot add yourself as a contact.");
   }
-  const result = await ensureContactChat(session, inviteeDid);
-  if (!result.group && result.blockers.length > 0) {
+  const result = await requestPendingContact(session, inviteeDid);
+  if (!result.pending && result.blockers.length > 0 && !result.did) {
     throw new Error(result.blockers[0]);
   }
-  return { did: inviteeDid, blockers: result.blockers };
+  if (result.pending && result.blockers.some((item) => /founder|Could not/.test(item))) {
+    throw new Error(result.blockers[0]);
+  }
+  return result;
 }
 
 export async function acceptGroupInvite(
@@ -206,12 +213,73 @@ export async function acceptGroupInvite(
   groupDid: string,
 ): Promise<void> {
   const invites = await listActorInvites(session);
-  if (!invites.some((invite) => invite.did === groupDid)) {
+  const invite = invites.find((item) => item.did === groupDid);
+  if (!invite) {
     throw new Error("That invite is no longer waiting.");
   }
   const result = await requestJoinGroup(session, groupDid);
   if (result.status !== "admitted") {
     throw new Error("The group host did not admit that invite yet.");
+  }
+  const label = invite.handle.split(".")[0] ?? "";
+  if (!label.startsWith("dm-")) return;
+  try {
+    const group = await loadFamilyGroup(session, {
+      did: groupDid,
+      handle: invite.handle,
+    });
+    if (!isContactChatDescription(group.description)) return;
+    const members = await listMembers(session, groupDid);
+    const peer = members.find((member) => member.did !== session.did);
+    if (!peer) return;
+    await saveContactRelation(session, {
+      peerDid: peer.did,
+      peerHandle: peer.handle,
+      groupDid,
+      status: "accepted",
+      createdAt: new Date().toISOString(),
+    });
+  } catch {
+    // Membership is enough for the two people to become contacts.
+  }
+}
+
+export async function declineGroupInvite(
+  session: MemberSession,
+  groupDid: string,
+): Promise<void> {
+  const invites = await listActorInvites(session);
+  if (!invites.some((invite) => invite.did === groupDid)) {
+    throw new Error("That invite is no longer waiting.");
+  }
+  try {
+    await declineInvite(session, groupDid);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The group host refused the decline.";
+    throw new Error(`Could not decline that invite. ${detail}`);
+  }
+}
+
+export async function leaveGroupAsMember(
+  session: MemberSession,
+  groupDid: string,
+): Promise<void> {
+  await requireMembership(session, groupDid);
+  const group = await loadFamilyGroup(session, {
+    did: groupDid,
+    handle: groupDid,
+  });
+  if (isContactChatDescription(group.description)) {
+    throw new Error("Remove the contact instead of leaving this chat.");
+  }
+  if (group.viewerIsAdmin) {
+    throw new Error("A group administrator removes the group instead of leaving.");
+  }
+  try {
+    await leaveGroup(session, groupDid);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The group host refused the leave.";
+    throw new Error(`Could not leave that group. ${detail}`);
   }
 }
 

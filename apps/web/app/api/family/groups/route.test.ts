@@ -12,6 +12,9 @@ vi.mock("@/lib/family/groups", () => ({
 vi.mock("@/lib/family/conversations", () => ({
   removeGroupAsAdmin: vi.fn(),
 }));
+vi.mock("@/lib/family/interactions", () => ({
+  leaveGroupAsMember: vi.fn(),
+}));
 vi.mock("@/lib/family/host", async () => {
   const actual = await vi.importActual<typeof import("@/lib/family/host")>(
     "@/lib/family/host",
@@ -25,6 +28,7 @@ vi.mock("@/lib/family/host", async () => {
 import { requireMemberSession } from "@/lib/atproto/session";
 import { removeGroupAsAdmin } from "@/lib/family/conversations";
 import { createFamilyGroup } from "@/lib/family/groups";
+import { leaveGroupAsMember } from "@/lib/family/interactions";
 import { DELETE, POST } from "./route";
 
 describe("POST /api/family/groups", () => {
@@ -155,5 +159,17 @@ describe("DELETE /api/family/groups", () => {
       }),
     );
     expect(response.status).toBe(500);
+  });
+
+  it("lets a member leave a group", async () => {
+    vi.mocked(leaveGroupAsMember).mockResolvedValue();
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/groups?group=did:plc:family&leave=1", {
+        method: "DELETE",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(leaveGroupAsMember).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:family");
+    expect(removeGroupAsAdmin).not.toHaveBeenCalled();
   });
 });

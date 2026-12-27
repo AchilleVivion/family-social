@@ -7,8 +7,16 @@ vi.mock("./interactions", () => ({
 vi.mock("./feed", () => ({
   loadFeed: vi.fn(),
 }));
+vi.mock("./contacts", () => ({
+  syncAcceptedContactNotices: vi.fn(),
+}));
+vi.mock("./contact-state", () => ({
+  listAcceptedContactNotices: vi.fn(),
+}));
 
 import { loadFeed } from "./feed";
+import { listAcceptedContactNotices } from "./contact-state";
+import { syncAcceptedContactNotices } from "./contacts";
 import { listContactRequests, listPendingInvites } from "./interactions";
 import { loadNotifications } from "./notifications";
 
@@ -17,6 +25,8 @@ const session = { did: "did:plc:me" } as never;
 describe("loadNotifications", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(syncAcceptedContactNotices).mockResolvedValue([]);
+    vi.mocked(listAcceptedContactNotices).mockResolvedValue([]);
   });
 
   it("combines invites, contact requests, and recent moments", async () => {
@@ -71,12 +81,37 @@ describe("loadNotifications", () => {
   it("records blockers when each source fails", async () => {
     vi.mocked(listPendingInvites).mockRejectedValue(new Error("invites down"));
     vi.mocked(listContactRequests).mockRejectedValue("nope");
+    vi.mocked(syncAcceptedContactNotices).mockRejectedValue(new Error("notices down"));
     vi.mocked(loadFeed).mockRejectedValue(new Error("feed down"));
     const data = await loadNotifications(session);
     expect(data.blockers).toEqual([
       "invites down",
       "Could not read contact requests.",
+      "notices down",
       "feed down",
+    ]);
+  });
+
+  it("includes an inviter notice after the other person accepts", async () => {
+    vi.mocked(listPendingInvites).mockResolvedValue([]);
+    vi.mocked(listContactRequests).mockResolvedValue([]);
+    vi.mocked(syncAcceptedContactNotices).mockResolvedValue([
+      {
+        peerDid: "did:plc:them",
+        peerHandle: "them.bsky.social",
+        groupDid: "did:plc:chat",
+        status: "accepted",
+        createdAt: "2026-12-27T12:00:00.000Z",
+      },
+    ]);
+    vi.mocked(loadFeed).mockResolvedValue({ moments: [], blockers: [] });
+    const data = await loadNotifications(session);
+    expect(data.notices).toEqual([
+      expect.objectContaining({
+        id: "contact-accepted:did:plc:them",
+        kind: "contact-accepted",
+        title: "them.bsky.social",
+      }),
     ]);
   });
 });
