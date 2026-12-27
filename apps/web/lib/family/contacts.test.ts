@@ -40,6 +40,7 @@ import {
   contactChatLabel,
   ensureContactChat,
   hiddenContactDids,
+  inviterFromContactInvite,
   listContactChatConversations,
   redeemContactInvites,
   removeContactForBoth,
@@ -685,6 +686,309 @@ describe("contact Spaces", () => {
         },
       ]),
     ).resolves.toEqual(new Set([OTHER]));
+  });
+
+  it("reads the inviter handle from a contact invite message", () => {
+    expect(inviterFromContactInvite("FamilySocial contact request from them.bsky.social")).toBe(
+      "them.bsky.social",
+    );
+    expect(inviterFromContactInvite("FamilySocial contact request from ")).toBeNull();
+    expect(inviterFromContactInvite("Group invite")).toBeNull();
+  });
+
+  it("refuses to reopen a removed contact chat", async () => {
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("listRecords")) {
+        return {
+          records: [
+            {
+              uri: "at://removed",
+              value: { peerDid: OTHER, status: "removed", createdAt: "2026-12-27T11:00:00.000Z" },
+            },
+          ],
+        };
+      }
+      return {};
+    });
+    await expect(ensureContactChat(session(), OTHER)).resolves.toMatchObject({
+      group: null,
+      blockers: [expect.stringMatching(/removed/)],
+    });
+  });
+
+  it("refuses a pending request to yourself or to an existing contact", async () => {
+    await expect(requestPendingContact(session(), "did:plc:me")).rejects.toThrow(/yourself/);
+    mockContactGroup();
+    vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    await expect(requestPendingContact(session(), OTHER)).rejects.toThrow(/already contacts/);
+  });
+
+  it("keeps a pending request when the contact chat already has both people after a roster error", async () => {
+    mockContactGroup({ members: ["did:plc:me"] });
+    vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+          },
+          spaces: [
+            {
+              uri: `at:space/${CONTACT}/social.kinspaces.community/chat`,
+              spaceType: "social.kinspaces.community",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        throw new Error("roster down");
+      }
+      return {};
+    });
+    await expect(requestPendingContact(session(), OTHER)).resolves.toMatchObject({
+      did: OTHER,
+      pending: true,
+    });
+  });
+
+  it("treats a contact chat as already open after a roster read recovers", async () => {
+    let rosterReads = 0;
+    vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+          },
+          spaces: [
+            {
+              uri: `at:space/${CONTACT}/social.kinspaces.community/chat`,
+              spaceType: "social.kinspaces.community",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        rosterReads += 1;
+        if (rosterReads === 1) throw new Error("roster down");
+        return { members: [{ actor: { did: "did:plc:me" } }, { actor: { did: OTHER } }] };
+      }
+      return {};
+    });
+    await expect(requestPendingContact(session(), OTHER)).resolves.toMatchObject({
+      did: OTHER,
+      pending: false,
+    });
+  });
+
+  it("hides a one-sided contact chat and skips a chat whose roster cannot be read", async () => {
+    vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.listMembers") {
+        return { members: [{ actor: { did: "did:plc:me" } }] };
+      }
+      return {};
+    });
+    await expect(
+      hiddenContactDids(session(), [
+        {
+          did: CONTACT,
+          handle: "dm-pair.example",
+          name: "Chat with them",
+          description: contactChatDescription("did:plc:me", OTHER),
+          memberCount: 1,
+          kind: "messenger-only",
+          momentsSpace: null,
+          messengerSpace: null,
+        },
+      ]),
+    ).resolves.toEqual(new Set([OTHER]));
+
+    mockContactGroup();
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") throw new Error("roster down");
+      return {};
+    });
+    await expect(listContactChatConversations(session())).resolves.toEqual([]);
+  });
+
+  it("keeps accepted notices when the relation list or roster cannot be read", async () => {
+    vi.mocked(pdsJson).mockRejectedValue(new Error("pds down"));
+    await expect(syncAcceptedContactNotices(session())).resolves.toEqual([]);
+
+    vi.mocked(pdsJson).mockImplementation(async (_session, path) => {
+      if (String(path).includes("listRecords")) {
+        return {
+          records: [
+            {
+              uri: "at://accepted",
+              value: {
+                peerDid: OTHER,
+                peerHandle: "them.bsky.social",
+                status: "accepted",
+                createdAt: "2026-12-27T12:00:00.000Z",
+              },
+            },
+            {
+              uri: "at://pending",
+              value: {
+                peerDid: "did:plc:priya",
+                groupDid: CONTACT,
+                status: "pending",
+                createdAt: "2026-12-27T12:00:00.000Z",
+              },
+            },
+          ],
+        };
+      }
+      return {};
+    });
+    mockContactGroup();
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with priya",
+            description: contactChatDescription("did:plc:me", "did:plc:priya"),
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") throw new Error("roster down");
+      return {};
+    });
+    await expect(syncAcceptedContactNotices(session())).resolves.toEqual([
+      expect.objectContaining({ peerDid: OTHER, status: "accepted" }),
+    ]);
+  });
+
+  it("reports remove failures and rejects a bad contact DID", async () => {
+    await expect(removeContactForBoth(session(), "not-a-did")).rejects.toThrow(/contact/);
+    vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+            viewer: { member: true, roles: [{ role: "member" }], actions: [] },
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") throw new Error("roster down");
+      return {};
+    });
+    vi.mocked(hostProcedure).mockRejectedValue(new Error("cannot leave"));
+    await expect(removeContactForBoth(session(), OTHER)).rejects.toThrow(/leave|contact/);
+
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: CONTACT,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with them.bsky.social",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: CONTACT,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with them.bsky.social",
+            description: contactChatDescription("did:plc:me", OTHER),
+            viewer: { member: true, roles: [{ role: "admin" }], actions: ["group.configure"] },
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        return { members: [{ actor: { did: "did:plc:me" } }, { actor: { did: OTHER } }] };
+      }
+      return {};
+    });
+    vi.mocked(hostProcedure).mockRejectedValue(new Error("host down"));
+    await expect(removeContactForBoth(session(), OTHER)).rejects.toThrow(/remove|leave|host/);
   });
 
   it("hides a contact when the other person removed the relationship", async () => {

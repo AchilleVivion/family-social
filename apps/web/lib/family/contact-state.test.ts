@@ -77,6 +77,28 @@ describe("contact state", () => {
     await expect(listAcceptedContactNotices(session)).resolves.toEqual([]);
   });
 
+  it("lists only accepted relations as notices", async () => {
+    vi.mocked(pdsJson).mockResolvedValue({
+      records: [
+        {
+          uri: "at://pending",
+          value: { peerDid: "did:plc:them", status: "pending", createdAt: "2026-12-27T10:00:00.000Z" },
+        },
+        {
+          uri: "at://accepted",
+          value: {
+            peerDid: "did:plc:priya",
+            status: "accepted",
+            createdAt: "2026-12-27T11:00:00.000Z",
+          },
+        },
+      ],
+    });
+    await expect(listAcceptedContactNotices(session)).resolves.toEqual([
+      expect.objectContaining({ peerDid: "did:plc:priya", status: "accepted" }),
+    ]);
+  });
+
   it("reads another person's public contact state from their repo", async () => {
     vi.mocked(pdsJson).mockResolvedValue({
       records: [

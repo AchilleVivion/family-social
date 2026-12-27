@@ -272,6 +272,80 @@ describe("moment interactions", () => {
     });
   });
 
+  it("records an accepted contact relation after a contact invite is admitted", async () => {
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorInvites") {
+        return {
+          invites: [
+            {
+              group: {
+                did: "did:plc:contact",
+                handle: "dm-abcd.family-social-group-host.fly.dev",
+              },
+              createdAt: "2026-12-26T10:00:00.000Z",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: "did:plc:contact",
+            handle: "dm-abcd.family-social-group-host.fly.dev",
+            displayName: "Chat with them",
+            description: "FamilySocial contact chat did:plc:me did:plc:them",
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        return {
+          members: [
+            { actor: { did: ADMIN, handle: "me.bsky.social" } },
+            { actor: { did: MEMBER, handle: "them.bsky.social" } },
+          ],
+        };
+      }
+      return { groups: [] };
+    });
+    await acceptGroupInvite(session(), "did:plc:contact");
+    expect(pdsJson).toHaveBeenCalledWith(
+      expect.anything(),
+      "/xrpc/com.atproto.repo.putRecord",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("refuses to leave a contact chat", async () => {
+    vi.mocked(hostQuery).mockImplementation(async (_session, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: "did:plc:contact",
+              handle: "dm-abcd.family-social-group-host.fly.dev",
+              displayName: "Chat with them",
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: "did:plc:contact",
+            handle: "dm-abcd.family-social-group-host.fly.dev",
+            displayName: "Chat with them",
+            description: "FamilySocial contact chat did:plc:me did:plc:them",
+            viewer: { member: true, roles: [{ role: "member" }], actions: [] },
+          },
+          spaces: [],
+        };
+      }
+      return { members: [] };
+    });
+    await expect(leaveGroupAsMember(session(), "did:plc:contact")).rejects.toThrow(/contact/);
+  });
+
   it("writes a Grain comment into the moments Space", async () => {
     await commentOnMoment(session(), FAMILY, "at:space/photo", "Looks delicious");
     expect(pdsJson).toHaveBeenCalledWith(

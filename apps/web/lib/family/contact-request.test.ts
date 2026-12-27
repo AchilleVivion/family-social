@@ -59,6 +59,17 @@ describe("requestContactByHandle", () => {
     });
   });
 
+  it("surfaces a failed contact request", async () => {
+    vi.mocked(requestPendingContact).mockResolvedValue({
+      did: "",
+      pending: false,
+      blockers: ["Could not open a messenger Space for this contact."],
+    });
+    await expect(requestContactByHandle(session, "them.bsky.social")).rejects.toThrow(
+      /Could not open/,
+    );
+  });
+
   it("surfaces founder blockers", async () => {
     vi.mocked(requestPendingContact).mockResolvedValue({
       did: "did:plc:them",

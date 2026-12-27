@@ -87,4 +87,14 @@ describe("DELETE /api/family/contacts", () => {
     expect(response.status).toBe(200);
     expect(removeContactForBoth).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
   });
+
+  it("returns an error when removal fails", async () => {
+    vi.mocked(removeContactForBoth).mockRejectedValue(new Error("Could not remove that contact."));
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/family/contacts?did=did:plc:them", {
+        method: "DELETE",
+      }),
+    );
+    expect(response.status).toBe(500);
+  });
 });
