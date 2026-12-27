@@ -2,13 +2,9 @@ export type Locale = "en" | "fr";
 export type LanguageChoice = "device" | Locale;
 export type ThemeId = "default" | "ocean" | "night";
 
-export const LANGUAGE_KEY = "familysocial.language";
-export const THEME_KEY = "familysocial.theme";
-
 const table = {
   checkingSignIn: ["Checking sign-in…", "Vérification de la connexion…"],
   loadingSignIn: ["Loading sign-in…", "Chargement de la connexion…"],
-  privateCircle: ["Private family circle", "Cercle familial privé"],
   signedInAtmosphere: ["Signed in with Atmosphere", "Connecté avec Atmosphere"],
   signOut: ["Sign out", "Se déconnecter"],
   appMenu: ["App menu", "Menu de l'application"],
@@ -27,7 +23,6 @@ const table = {
   refreshFeed: ["Refresh feed", "Actualiser le fil"],
   allMomentsGroups: ["All Moments groups", "Tous les groupes Moments"],
   shareMoment: ["Share a moment", "Partager un moment"],
-  homeCombined: ["Home is a combined view, not a group. Choose a Moments group to share a moment.", "Accueil est une vue combinée, pas un groupe. Choisissez un groupe Moments pour partager un moment."],
   noMoments: ["No moments yet in this view.", "Aucun moment dans cette vue pour le moment."],
   loadingMoments: ["Loading moments…", "Chargement des moments…"],
   messages: ["Messages", "Messages"],
@@ -93,6 +88,15 @@ const table = {
   themeDefault: ["Pink, purple, and blue", "Rose, violet et bleu"],
   themeOcean: ["Ocean", "Océan"],
   themeNight: ["Night", "Nuit"],
+  cookieConsentTitle: ["Allow cookies for settings", "Autoriser les cookies pour les réglages"],
+  cookieConsentHelp: [
+    "FamilySocial can remember language and color theme in a cookie. Sign-in still works if you decline.",
+    "FamilySocial peut mémoriser la langue et le thème de couleur dans un cookie. La connexion fonctionne toujours si vous refusez.",
+  ],
+  cookieAllow: ["Allow cookies", "Autoriser les cookies"],
+  cookieDecline: ["Decline", "Refuser"],
+  cookieAllowing: ["Allowing…", "Autorisation…"],
+  cookieDeclining: ["Declining…", "Refus…"],
   loadingNotifications: ["Loading notifications…", "Chargement des notifications…"],
   noNotifications: ["No notifications yet.", "Aucune notification pour le moment."],
   inviteTo: ["Invite to {name}", "Invitation à {name}"],
@@ -105,7 +109,6 @@ const table = {
   signInHelp: ["Sign in with your Atmosphere or Bluesky handle. Your account stays on your public PDS; this app does not keep family posts on our server.", "Connectez-vous avec votre identifiant Atmosphere ou Bluesky. Votre compte reste sur votre PDS public ; cette application ne conserve pas les publications familiales sur notre serveur."],
   signIn: ["Sign in with Atmosphere", "Se connecter avec Atmosphere"],
   continuing: ["Continuing…", "Poursuite…"],
-  localSignIn: ["Local sign-in uses http://127.0.0.1:3000, not localhost.", "La connexion locale utilise http://127.0.0.1:3000, pas localhost."],
   signInCancelled: ["Sign-in was cancelled.", "La connexion a été annulée."],
   signInMissingCode: ["Sign-in did not return an authorization code.", "La connexion n'a pas renvoyé de code d'autorisation."],
   signInFailed: ["Sign-in failed. Try again with your Atmosphere handle.", "La connexion a échoué. Réessayez avec votre identifiant Atmosphere."],

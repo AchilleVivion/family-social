@@ -13,6 +13,15 @@ describe("i18n", () => {
     expect(translate("fr", "messages")).toBe("Messages");
     expect(translate("en", "membersCount", { count: 2 })).toBe("2 members");
     expect(translate("fr", "inviteTo", { name: "Cousins" })).toMatch(/Cousins/);
+    expect(translate("fr", "cookieAllow")).toBe("Autoriser les cookies");
+  });
+
+  it("drops the circled helper copy from the translation table", async () => {
+    const { dictionaries } = await import("./i18n");
+    const english = Object.values(dictionaries.en).join("\n");
+    const french = Object.values(dictionaries.fr).join("\n");
+    expect(english).not.toMatch(/Private family circle|combined view|127\.0\.0\.1:3000/);
+    expect(french).not.toMatch(/Cercle familial privé|vue combinée|127\.0\.0\.1:3000/);
   });
 
   it("accepts stored language and theme choices", () => {

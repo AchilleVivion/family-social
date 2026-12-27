@@ -10,6 +10,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     locale: "en-US",
     baseURL: "http://127.0.0.1:3000",
+    storageState: "e2e/consent-accepted.json",
     trace: "on-first-retry",
   },
   webServer: {
