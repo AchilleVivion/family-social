@@ -140,6 +140,7 @@ test.describe("copy, cookies, and settings gear", () => {
     await expect(page.getByText("Cercle familial privé")).toHaveCount(0);
     await expect(page.getByText(/127\.0\.0\.1:3000/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sign in with Atmosphere" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create an account" })).toBeVisible();
     await expect(page.getByTestId("cookie-consent")).toBeVisible();
   });
 

@@ -218,6 +218,27 @@ button:disabled {
   opacity: 0.65;
 }
 
+.login-create {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.login-create p,
+.login-pending {
+  margin: 0;
+}
+
+.login-card .login-create-button {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.login-pending {
+  margin-top: 0.75rem;
+}
+
 .login-error {
   margin: 0;
   color: #8a1f4d;

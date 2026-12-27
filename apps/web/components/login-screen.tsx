@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { usePreferences } from "@/components/preferences";
 
+type PendingAction = "sign-in" | "create-account" | null;
+
 export function LoginScreen({
   error,
 }: Readonly<{
@@ -12,7 +14,7 @@ export function LoginScreen({
   const { t } = usePreferences();
   const searchParams = useSearchParams();
   const [handle, setHandle] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<PendingAction>(null);
   const [formError, setFormError] = useState<string | null>(error ?? null);
   const code = searchParams.get("auth_error");
   const authError =
@@ -24,29 +26,46 @@ export function LoginScreen({
           ? t("signInFailed")
           : null;
   const visibleError = formError ?? authError;
+  const busy = pending !== null;
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
+  async function startOAuth(
+    action: Exclude<PendingAction, null>,
+    body: { handle: string } | { createAccount: true },
+    fallbackError: string,
+  ) {
+    setPending(action);
     setFormError(null);
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handle }),
+        body: JSON.stringify(body),
       });
       const data = (await response.json()) as {
         authorizeUrl?: string;
         error?: string;
       };
       if (!response.ok || !data.authorizeUrl) {
-        throw new Error(data.error || t("couldNotStartSignIn"));
+        throw new Error(data.error || fallbackError);
       }
       window.location.assign(data.authorizeUrl);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("couldNotStartSignIn"));
-      setPending(false);
+      setFormError(err instanceof Error ? err.message : fallbackError);
+      setPending(null);
     }
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await startOAuth("sign-in", { handle }, t("couldNotStartSignIn"));
+  }
+
+  async function onCreateAccount() {
+    await startOAuth(
+      "create-account",
+      { createAccount: true },
+      t("couldNotStartCreateAccount"),
+    );
   }
 
   return (
@@ -63,17 +82,33 @@ export function LoginScreen({
             placeholder="you.bsky.social"
             value={handle}
             onChange={(event) => setHandle(event.target.value)}
-            disabled={pending}
+            disabled={busy}
           />
           {visibleError ? (
             <p className="login-error" role="alert">
               {visibleError}
             </p>
           ) : null}
-          <button type="submit" disabled={pending || !handle.trim()}>
-            {pending ? t("continuing") : t("signIn")}
+          <button type="submit" disabled={busy || !handle.trim()}>
+            {pending === "sign-in" ? t("continuing") : t("signIn")}
           </button>
         </form>
+        <div className="login-create">
+          <p>{t("createAccountHelp")}</p>
+          <button
+            type="button"
+            className="login-create-button"
+            onClick={() => void onCreateAccount()}
+            disabled={busy}
+          >
+            {pending === "create-account" ? t("creatingAccount") : t("createAccount")}
+          </button>
+        </div>
+        {busy ? (
+          <p className="muted login-pending" role="status">
+            {pending === "create-account" ? t("creatingAccount") : t("startingSignIn")}
+          </p>
+        ) : null}
       </section>
     </main>
   );

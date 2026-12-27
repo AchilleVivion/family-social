@@ -18,6 +18,10 @@ import {
 } from "./client";
 import { normalizeHandleOrDid } from "./handle";
 import { resolveHandleForDid } from "./identity";
+import {
+  BSKY_PDS_URL,
+  pdsAdvertisesCreatePrompt,
+} from "./pds-metadata";
 import type { SignedInProfile } from "./session-data";
 
 export type AtprotoSession = SignedInProfile & {
@@ -52,6 +56,37 @@ export async function beginAtprotoOAuth(opts: {
         error instanceof Error
           ? error.message
           : "Could not start ATProto OAuth for that handle.",
+    };
+  }
+}
+
+/**
+ * Start OAuth at the Bluesky PDS with no handle, so the host can offer
+ * registration. prompt=create is sent only when that host advertises it.
+ */
+export async function beginAtprotoCreateAccountOAuth(opts: {
+  redirectUri: string;
+  state: string;
+}): Promise<{ authorizeUrl: string } | { error: string }> {
+  try {
+    const origin = new URL(opts.redirectUri).origin.replace(
+      "http://localhost",
+      "http://127.0.0.1",
+    );
+    const client = await getOAuthClient(origin);
+    const createPrompt = await pdsAdvertisesCreatePrompt(BSKY_PDS_URL);
+    const authorizeUrl = await client.authorize(BSKY_PDS_URL, {
+      scope: ATPROTO_SCOPE,
+      state: opts.state,
+      ...(createPrompt ? { prompt: "create" as const } : {}),
+    });
+    return { authorizeUrl: authorizeUrl.toString() };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not start ATProto account creation.",
     };
   }
 }

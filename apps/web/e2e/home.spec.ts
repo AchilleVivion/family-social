@@ -350,6 +350,8 @@ test("signed-out visitors see the Atmosphere login screen", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "FamilySocial" })).toBeVisible();
   await expect(page.getByLabel("Handle")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Atmosphere" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create an account" })).toBeVisible();
+  await expect(page.getByText(/family admin still has to invite/i)).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Menu and groups" })).toHaveCount(0);
 });
 

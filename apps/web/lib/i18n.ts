@@ -108,6 +108,17 @@ const table = {
   signInHelp: ["Sign in with your Atmosphere or Bluesky handle. Your account stays on your public PDS; this app does not keep family posts on our server.", "Connectez-vous avec votre identifiant Atmosphere ou Bluesky. Votre compte reste sur votre PDS public ; cette application ne conserve pas les publications familiales sur notre serveur."],
   signIn: ["Sign in with Atmosphere", "Se connecter avec Atmosphere"],
   continuing: ["Continuing…", "Poursuite…"],
+  startingSignIn: ["Starting sign-in…", "Démarrage de la connexion…"],
+  createAccount: ["Create an account", "Créer un compte"],
+  creatingAccount: ["Starting account creation…", "Démarrage de la création du compte…"],
+  createAccountHelp: [
+    "Create a Bluesky account on the public PDS. A family admin still has to invite the new handle. A new account is not in the family yet.",
+    "Créez un compte Bluesky sur le PDS public. Un administrateur de la famille doit encore inviter le nouvel identifiant. Un nouveau compte n'est pas encore dans la famille.",
+  ],
+  couldNotStartCreateAccount: [
+    "Could not start account creation.",
+    "Impossible de démarrer la création du compte.",
+  ],
   signInCancelled: ["Sign-in was cancelled.", "La connexion a été annulée."],
   signInMissingCode: ["Sign-in did not return an authorization code.", "La connexion n'a pas renvoyé de code d'autorisation."],
   signInFailed: ["Sign-in failed. Try again with your Atmosphere handle.", "La connexion a échoué. Réessayez avec votre identifiant Atmosphere."],
