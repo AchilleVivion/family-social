@@ -12,6 +12,7 @@ import {
 } from "react";
 import { LoginScreen } from "@/components/login-screen";
 import { usePreferences } from "@/components/preferences";
+import { SettingsGear } from "@/components/settings-gear";
 import {
   ConversationSettingsModal,
   FeedPlaceholder,
@@ -915,7 +916,6 @@ function LeftPane({
     >
       <div className="pane-scroll" ref={leftScrollRef}>
         <div className="brand-block">
-          <p className="brand-kicker">{t("privateCircle")}</p>
           <h1>FamilySocial</h1>
           <p className="signed-in">
             {initialsAvatar(initialsFromHandle(profile.handle))}
@@ -966,7 +966,6 @@ function LeftPane({
               +
             </button>
           </div>
-          <p className="muted">{t("homeHelp")}</p>
           {loadError ? <p className="login-error">{loadError}</p> : null}
           {!bootstrap && !loadError ? <ListPlaceholder label={t("loadingGroups")} /> : null}
           <button
@@ -1280,7 +1279,7 @@ function CenterPane({
                 data-testid="moments-group-settings"
                 onClick={() => setSettingsOpen(true)}
               >
-                ⚙
+                <SettingsGear />
               </button>
             ) : null}
           </div>
@@ -1306,9 +1305,7 @@ function CenterPane({
               >
                 {t("shareMoment")}
               </button>
-            ) : (
-              <p className="muted">{t("homeCombined")}</p>
-            )}
+            ) : null}
             {feedLoading ? <FeedPlaceholder /> : null}
             {!feedLoading && feed.length === 0 ? (
               <p className="muted">{t("noMoments")}</p>
@@ -1544,7 +1541,7 @@ function MessagesPane({
                 data-testid="conversation-settings"
                 onClick={() => setSettingsOpen(true)}
               >
-                ⚙
+                <SettingsGear />
               </button>
             ) : null}
           </div>

@@ -52,7 +52,6 @@ export function LoginScreen({
   return (
     <main className="login-screen">
       <section className="login-card">
-        <p className="brand-kicker">{t("privateCircle")}</p>
         <h1>FamilySocial</h1>
         <p>{t("signInHelp")}</p>
         <form onSubmit={onSubmit}>
@@ -75,7 +74,6 @@ export function LoginScreen({
             {pending ? t("continuing") : t("signIn")}
           </button>
         </form>
-        <p className="muted login-hint">{t("localSignIn")}</p>
       </section>
     </main>
   );
