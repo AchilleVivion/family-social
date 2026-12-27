@@ -28,6 +28,7 @@ Copy `.env.example` to `.env.local` and fill values when ready.
 - Optional: `ATPROTO_PRIVATE_KEY` (ES256 private JWK) for a confidential client.
 - Attach the app domain (Achille). Bluesky must be able to fetch `/oauth-client-metadata.json` on that public origin.
 - Preview deploys use the deployment host as `client_id`. Vercel Deployment Protection can block that fetch until a bypass or public preview is set.
+- Enable **Web Analytics** in the Vercel project dashboard. The app injects `@vercel/analytics` from the root layout. That script sets no cookies, so the settings-cookie banner is unchanged. Page views are recorded after a Vercel deploy with Analytics enabled.
 
 Sessions are encrypted cookies. Family posts are not stored on this server.
 
