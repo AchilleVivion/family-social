@@ -966,7 +966,6 @@ function LeftPane({
               +
             </button>
           </div>
-          <p className="muted">{t("homeHelp")}</p>
           {loadError ? <p className="login-error">{loadError}</p> : null}
           {!bootstrap && !loadError ? <ListPlaceholder label={t("loadingGroups")} /> : null}
           <button

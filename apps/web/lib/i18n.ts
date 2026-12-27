@@ -13,7 +13,6 @@ const table = {
   notifications: ["Notifications", "Notifications"],
   yourGroups: ["Your groups", "Vos groupes"],
   createMomentsGroup: ["Create a moments group", "Créer un groupe Moments"],
-  homeHelp: ["Home shows every Moments group you belong to. Groups come from the group host.", "Accueil affiche chaque groupe Moments dont vous faites partie. Les groupes viennent de l'hôte de groupes."],
   home: ["Home", "Accueil"],
   homeMoments: ["Moments from every Moments group", "Moments de chaque groupe Moments"],
   membersCount: ["{count} members", "{count} membres"],

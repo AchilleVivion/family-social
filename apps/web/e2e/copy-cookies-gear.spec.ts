@@ -199,6 +199,9 @@ test.describe("copy, cookies, and settings gear", () => {
     await expect(page.getByText("Private family circle")).toHaveCount(0);
     await expect(page.getByText("CERCLE FAMILIAL PRIVÉ")).toHaveCount(0);
     await expect(
+      page.getByText("Home shows every Moments group you belong to. Groups come from the group host."),
+    ).toHaveCount(0);
+    await expect(
       page.getByText("Home is a combined view, not a group. Choose a Moments group to share a moment."),
     ).toHaveCount(0);
     await expect(page.getByText("Home feed moment")).toBeVisible();
@@ -232,6 +235,13 @@ test.describe("copy, cookies, and settings gear", () => {
     ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Groups" }).click();
+    await expect(
+      page.getByText("Home shows every Moments group you belong to. Groups come from the group host."),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Accueil affiche chaque groupe Moments dont vous faites partie. Les groupes viennent de l'hôte de groupes."),
+    ).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /Home/ })).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByLabel("Color theme").selectOption("night");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "night");

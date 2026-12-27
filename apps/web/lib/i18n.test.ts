@@ -20,8 +20,8 @@ describe("i18n", () => {
     const { dictionaries } = await import("./i18n");
     const english = Object.values(dictionaries.en).join("\n");
     const french = Object.values(dictionaries.fr).join("\n");
-    expect(english).not.toMatch(/Private family circle|combined view|127\.0\.0\.1:3000/);
-    expect(french).not.toMatch(/Cercle familial privé|vue combinée|127\.0\.0\.1:3000/);
+    expect(english).not.toMatch(/Private family circle|combined view|127\.0\.0\.1:3000|Home shows every Moments group/);
+    expect(french).not.toMatch(/Cercle familial privé|vue combinée|127\.0\.0\.1:3000|Accueil affiche chaque groupe Moments/);
   });
 
   it("accepts stored language and theme choices", () => {
