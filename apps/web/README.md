@@ -2,7 +2,7 @@
 
 Next.js App Router (TypeScript) UI for the family moments + messages app.
 
-The signed-out home page is an Atmosphere / Bluesky handle login. After ATProto OAuth, FamilySocial loads the signed-in user's Moments groups from the group host, shows real moments for the selected group, and lists message chats. Home is a combined view of every Moments group the user belongs to. Family posts and messages stay on member PDSes and group Spaces; this server does not store them.
+The signed-out home page is an Atmosphere / Bluesky handle login, plus Create an account. Account creation starts ATProto OAuth at `https://bsky.social` with no handle. `prompt=create` is sent only when that host's OAuth metadata lists `create`. FamilySocial does not collect a PDS password. A new account is not in the family until an admin invites the handle. After ATProto OAuth, FamilySocial loads the signed-in user's Moments groups from the group host, shows real moments for the selected group, and lists message chats. Home is a combined view of every Moments group the user belongs to. Family posts and messages stay on member PDSes and group Spaces; this server does not store them.
 
 ## Run locally
 
@@ -34,7 +34,7 @@ Sessions are encrypted cookies. Family posts are not stored on this server.
 
 ## Auth and Spaces
 
-Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console.
+Personal ATProto OAuth is wired (`lib/atproto/oauth.ts`, `/api/auth/*`). Sign-in talks to the member PDS / Bluesky, not the group console. Create an account uses the same callback and cookie session after the Bluesky PDS finishes registration.
 
 The app requests `atproto transition:generic` plus Space scopes for moments, messages, and the member inbox. Moments writes now include `social.grain.comment` and `social.familysocial.moment.reaction`. Bluesky authorization-server metadata still lists only transitional scopes, but the member PDS rejects Space writes that lack the matching `space:` grant. Group membership and Space reads use PDS service auth to group-host 0.10.0 (`did:web:family-social-group-host.fly.dev#atgrp`). Member writes go to `com.atproto.space.createRecord` on the member PDS. Messages does not use Bluesky chat. Messages are not stored on this server.
 

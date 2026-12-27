@@ -11,9 +11,16 @@ vi.mock("./identity", () => ({
   resolveHandleForDid: vi.fn(),
 }));
 
+vi.mock("./pds-metadata", () => ({
+  BSKY_PDS_URL: "https://bsky.social",
+  pdsAdvertisesCreatePrompt: vi.fn(),
+}));
+
 import { getOAuthClient, readSavedSession, writeSavedSession } from "./client";
 import { resolveHandleForDid } from "./identity";
+import { pdsAdvertisesCreatePrompt } from "./pds-metadata";
 import {
+  beginAtprotoCreateAccountOAuth,
   beginAtprotoOAuth,
   beginGroupOAuth,
   completeAtprotoOAuth,
@@ -52,8 +59,9 @@ describe("ATProto OAuth", () => {
   });
 
   it("returns the PDS authorize URL", async () => {
+    const authorize = vi.fn().mockResolvedValue(new URL("https://bsky.social/oauth/authorize"));
     vi.mocked(getOAuthClient).mockResolvedValue({
-      authorize: vi.fn().mockResolvedValue(new URL("https://bsky.social/oauth/authorize")),
+      authorize,
     } as never);
 
     const result = await beginAtprotoOAuth({
@@ -63,6 +71,73 @@ describe("ATProto OAuth", () => {
     });
     expect(result).toEqual({
       authorizeUrl: "https://bsky.social/oauth/authorize",
+    });
+    expect(authorize).toHaveBeenCalledWith(
+      "alice.bsky.social",
+      expect.objectContaining({ state: "test-state" }),
+    );
+    expect(authorize.mock.calls[0]?.[1]).not.toHaveProperty("prompt");
+    expect(pdsAdvertisesCreatePrompt).not.toHaveBeenCalled();
+  });
+
+  it("starts account creation at the Bluesky PDS URL", async () => {
+    const authorize = vi
+      .fn()
+      .mockResolvedValue(new URL("https://bsky.social/oauth/authorize"));
+    vi.mocked(getOAuthClient).mockResolvedValue({ authorize } as never);
+    vi.mocked(pdsAdvertisesCreatePrompt).mockResolvedValue(true);
+
+    const result = await beginAtprotoCreateAccountOAuth({
+      redirectUri: "http://127.0.0.1:3000/api/auth/callback",
+      state: "create-state",
+    });
+    expect(result).toEqual({
+      authorizeUrl: "https://bsky.social/oauth/authorize",
+    });
+    expect(pdsAdvertisesCreatePrompt).toHaveBeenCalledWith("https://bsky.social");
+    expect(authorize).toHaveBeenCalledWith(
+      "https://bsky.social",
+      expect.objectContaining({
+        state: "create-state",
+        prompt: "create",
+      }),
+    );
+  });
+
+  it("omits prompt=create when the PDS does not advertise it", async () => {
+    const authorize = vi
+      .fn()
+      .mockResolvedValue(new URL("https://bsky.social/oauth/authorize"));
+    vi.mocked(getOAuthClient).mockResolvedValue({ authorize } as never);
+    vi.mocked(pdsAdvertisesCreatePrompt).mockResolvedValue(false);
+
+    await beginAtprotoCreateAccountOAuth({
+      redirectUri: "http://127.0.0.1:3000/api/auth/callback",
+      state: "create-state",
+    });
+    expect(authorize.mock.calls[0]?.[0]).toBe("https://bsky.social");
+    expect(authorize.mock.calls[0]?.[1]).not.toHaveProperty("prompt");
+  });
+
+  it("returns the client error when account-creation authorize fails", async () => {
+    vi.mocked(getOAuthClient).mockRejectedValue(new Error("PDS unavailable"));
+    await expect(
+      beginAtprotoCreateAccountOAuth({
+        redirectUri: "http://127.0.0.1:3000/api/auth/callback",
+        state: "create-state",
+      }),
+    ).resolves.toEqual({ error: "PDS unavailable" });
+  });
+
+  it("returns a generic error when account-creation authorize throws a non-error", async () => {
+    vi.mocked(getOAuthClient).mockRejectedValue("nope");
+    await expect(
+      beginAtprotoCreateAccountOAuth({
+        redirectUri: "http://localhost:3000/api/auth/callback",
+        state: "create-state",
+      }),
+    ).resolves.toEqual({
+      error: "Could not start ATProto account creation.",
     });
   });
 
