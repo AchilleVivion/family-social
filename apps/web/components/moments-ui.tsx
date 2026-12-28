@@ -574,6 +574,7 @@ export function PhotoLightbox({
 
   function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     event.preventDefault();
+    event.currentTarget.focus();
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {

@@ -1297,7 +1297,7 @@ img {
   padding: 0;
 }
 
-.lightbox-stage:active {
+button.lightbox-stage:active:not(:disabled) {
   transform: none;
 }
 
@@ -1318,6 +1318,12 @@ img {
   justify-content: center;
   overflow: visible;
   background: transparent;
+}
+
+.lightbox-stage .photo-frame:not(.is-loaded) {
+  min-width: min(70vw, 18rem);
+  min-height: min(40dvh, 16rem);
+  background: rgb(255 255 255 / 8%);
 }
 
 .lightbox-photo-img,

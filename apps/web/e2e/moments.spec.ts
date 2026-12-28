@@ -564,6 +564,14 @@ test("feed, members, and photos show loading placeholders", async ({ page }) => 
   await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
   await expect(page.getByText("Sunday roast is on.")).toBeVisible();
   await expect(page.getByTestId("photo-loading")).toBeVisible();
+  await page.getByTestId("moment-card").locator(".moment-photo-button").click();
+  await expect(page.getByTestId("photo-lightbox")).toBeVisible();
+  const lightboxLoading = page.getByTestId("photo-lightbox").getByTestId("photo-loading");
+  await expect(lightboxLoading).toBeVisible();
+  const loadingBox = await lightboxLoading.boundingBox();
+  expect(loadingBox?.width ?? 0).toBeGreaterThan(80);
+  expect(loadingBox?.height ?? 0).toBeGreaterThan(80);
+  await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "2 members", exact: true }).click();
   await expect(page.getByText("Loading members…")).toBeVisible();
   await expect(page.getByTestId("member-list")).toBeVisible();
@@ -645,6 +653,14 @@ test("phone photos fit the screen and the viewer supports pinch and drag", async
   await expect(page.getByTestId("photo-lightbox")).toBeVisible();
   await expect(page.locator(".lightbox-photo-img")).toBeVisible();
   await expectFitsViewport(page, ".lightbox-photo-img");
+
+  const stageButton = page.getByTestId("photo-lightbox-stage");
+  await stageButton.click();
+  await expect(stageButton).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => Number(await page.getByTestId("photo-lightbox-photo").getAttribute("data-offset-x")))
+    .not.toBe(0);
 
   const photo = page.getByTestId("photo-lightbox-photo");
   await dispatchPointer(page, "photo-lightbox-stage", "pointerdown", {
