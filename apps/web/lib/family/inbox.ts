@@ -86,7 +86,14 @@ export async function loadMessengerInbox(
 
   for (const group of groups) {
     const chatId = chatIdForGroup(group, session.did);
-    if (!chatId || !group.messengerSpace || directIds.has(chatId)) continue;
+    if (
+      !chatId ||
+      !group.messengerSpace ||
+      directIds.has(chatId) ||
+      chatId.startsWith("contact:")
+    ) {
+      continue;
+    }
     try {
       const records = [
         ...(await listSpaceRecords(

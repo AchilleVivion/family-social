@@ -20,7 +20,27 @@ vi.mock("./host", () => ({
 
 vi.mock("@/lib/atproto/identity", () => ({
   resolveHandleForDid: vi.fn(async () => "them.bsky.social"),
+  resolvePdsForDid: vi.fn(async () => "https://pds.example"),
 }));
+
+vi.mock("./direct-contacts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./direct-contacts")>();
+  return {
+    ...actual,
+    ensureContactInbox: vi.fn(async () => undefined),
+    listIncomingContactRequests: vi.fn(async () => []),
+    sendDirectRequest: vi.fn(async () => ({
+      peerDid: "did:plc:them",
+      peerHandle: "them.bsky.social",
+      direct: true,
+      status: "pending",
+      createdAt: "2026-12-28T10:00:00.000Z",
+    })),
+    syncDirectRelation: vi.fn(async (_session, relation) => relation),
+    directChatIsOpen: vi.fn(async (_session, relation) => relation.status === "joined"),
+    removeDirectContact: vi.fn(async () => undefined),
+  };
+});
 
 vi.mock("@/lib/atproto/session", () => ({
   pdsJson: vi.fn(),
@@ -32,8 +52,6 @@ import { groupSpaceProcedure, hostProcedure, hostQuery, resolveHostHandle } from
 import {
   conversationsFromGroups,
   listFamilyMembersAsContacts,
-  loadThread,
-  sendChatMessage,
 } from "./chat";
 import {
   ensureContactChat,
@@ -131,28 +149,6 @@ describe("legacy contact groups", () => {
     vi.mocked(groupSpaceProcedure).mockResolvedValue({ space: "created" });
   });
 
-  it("keeps a legacy contact group readable and writable", async () => {
-    mockContactGroup({
-      records: [
-        {
-          uri: "at:space/msg",
-          cid: "bafy",
-          repo: OTHER,
-          createdAt: "2026-12-25T12:00:00.000Z",
-          value: {
-            $type: "social.kinspaces.chat.message",
-            text: "See you Sunday",
-            createdAt: "2026-12-25T12:00:00.000Z",
-          },
-        },
-      ],
-    });
-    const thread = await loadThread(session(), `contact:${OTHER}`);
-    expect(thread.messages[0]?.text).toBe("See you Sunday");
-    await sendChatMessage(session(), `contact:${OTHER}`, "On my way");
-    expect(hostProcedure).not.toHaveBeenCalled();
-  });
-
   it("hides contact groups from messenger group rows", async () => {
     mockContactGroup();
     expect(
@@ -222,14 +218,6 @@ describe("legacy contact groups", () => {
     mockContactGroup();
     const contacts = await listContactChatConversations(session());
     expect(contacts[0]?.name).toBe(OTHER);
-  });
-
-  it("refuses to send when the contact messenger Space is missing", async () => {
-    mockContactGroup({ messenger: false });
-    vi.mocked(groupSpaceProcedure).mockRejectedValue(new Error("Forbidden"));
-    await expect(sendChatMessage(session(), `contact:${OTHER}`, "Hi")).rejects.toThrow(
-      /messenger Space|Forbidden/,
-    );
   });
 
   it("skips contact groups when listing family members", async () => {
@@ -390,6 +378,20 @@ describe("legacy contact groups", () => {
     await expect(requestPendingContact(session(), "did:plc:me")).rejects.toThrow(/yourself/);
     mockContactGroup();
     vi.mocked(pdsJson).mockResolvedValue({ records: [] });
+    await expect(requestPendingContact(session(), OTHER)).resolves.toMatchObject({ pending: true });
+    vi.mocked(pdsJson).mockImplementation(async (_session, path, init) => {
+      if (String(path).includes("listRecords")) {
+        return {
+          records: String(path).includes("repo=did%3Aplc%3Ame")
+            ? [{ uri: "at://joined", value: { peerDid: OTHER, direct: true, status: "joined", createdAt: "2026-12-28T10:00:00.000Z" } }]
+            : [],
+        };
+      }
+      if (String(path).includes("listRecords") || String(init?.body ?? "").includes("social.familysocial.contact.member")) {
+        return { records: [{ collection: "social.familysocial.contact.member", rkey: "self", cid: "c", value: { acceptedAt: "x" } }] };
+      }
+      return {};
+    });
     await expect(requestPendingContact(session(), OTHER)).rejects.toThrow(/already contacts/);
   });
 

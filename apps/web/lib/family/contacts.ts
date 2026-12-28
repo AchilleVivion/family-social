@@ -9,7 +9,6 @@ import {
 import {
   deleteFamilyGroup,
   ejectGroupMember,
-  ensureGroupSpaces,
   ensureOwnInbox,
   leaveGroup,
   listMembers,
@@ -36,7 +35,7 @@ import {
 import type { Conversation, FamilyGroup } from "./types";
 
 export type ContactChatResult = {
-  /** A legacy contact group, kept readable for chats created before one-to-one Spaces. */
+  /** Always null. Contact chats use one-to-one Spaces, not groups. */
   group: FamilyGroup | null;
   direct?: DirectChat;
   blockers: string[];
@@ -81,19 +80,8 @@ async function peerIsMember(
   return members.some((member) => member.did === otherDid);
 }
 
-async function legacyChat(
-  session: MemberSession,
-  groups: FamilyGroup[],
-  otherDid: string,
-): Promise<FamilyGroup | null> {
-  const group = findContactGroup(groups, session.did, otherDid);
-  if (!group) return null;
-  return (await peerIsMember(session, group.did, otherDid)) ? group : null;
-}
-
 async function sharesGroup(session: MemberSession, groups: FamilyGroup[], otherDid: string) {
   for (const group of groups) {
-    if (isContactChatDescription(group.description)) continue;
     try {
       if (await peerIsMember(session, group.did, otherDid)) return true;
     } catch {
@@ -153,13 +141,9 @@ export async function ensureContactChat(
     if (relation?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
     if (relation && isDirectRelation(relation)) return await openDirectChat(session, relation);
 
+    // Earlier contact chats lived in a two-person group. That group proves the two
+    // people knew each other, and the chat moves to a one-to-one Space instead.
     const groups = await loadMembershipGroups(session);
-    const legacy = await legacyChat(session, groups, otherDid);
-    if (legacy) {
-      const ensured = await ensureGroupSpaces(session, legacy);
-      return { group: ensured.group, blockers: ensured.blockers };
-    }
-
     if (await hasIncomingRequest(session, otherDid)) {
       return { group: null, blockers: [INCOMING_BLOCKER] };
     }
@@ -190,11 +174,6 @@ export async function requestPendingContact(
   if (relation && isDirectRelation(relation)) {
     relation = await syncDirectRelation(session, relation);
     if (await directChatIsOpen(session, relation)) {
-      throw new Error("You are already contacts.");
-    }
-  } else if (relation?.status !== "removed") {
-    const groups = await loadMembershipGroups(session);
-    if (await legacyChat(session, groups, otherDid)) {
       throw new Error("You are already contacts.");
     }
   }

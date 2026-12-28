@@ -285,14 +285,16 @@ import {
   syncDirectRelation,
   verifyDirectChat,
 } from "./direct-contacts";
-import { hostProcedure, hostQuery } from "./host";
+import { groupSpaceProcedure, hostProcedure, hostQuery } from "./host";
 import { loadMessengerInbox } from "./inbox";
 import { listContactRequests } from "./interactions";
 import {
+  CONTACT_CHAT_MARKER,
   CONTACT_MEMBER_COLLECTION,
   CONTACT_MESSAGE_COLLECTION,
   CONTACT_REQUEST_COLLECTION,
   CONTACT_STATE_COLLECTION,
+  contactChatDescription,
   contactInboxSpaceUri,
   contactSpaceUri,
   didRecordKey,
@@ -355,6 +357,87 @@ afterEach(() => {
 });
 
 describe("one-to-one contact chats", () => {
+  it("opens a leftover contact group as a one-to-one request without creating a messenger Space", async () => {
+    const legacyDid = "did:plc:chatpair";
+    vi.mocked(hostQuery).mockImplementation(async (_s, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return {
+          groups: [
+            {
+              did: legacyDid,
+              handle: "dm-pair.family-social-group-host.fly.dev",
+              displayName: "Chat with bob.bsky.social",
+              memberCount: 2,
+            },
+          ],
+        };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: legacyDid,
+            handle: "dm-pair.family-social-group-host.fly.dev",
+            displayName: "Chat with bob.bsky.social",
+            description: contactChatDescription(ALICE, BOB),
+            memberCount: 2,
+          },
+          spaces: [],
+        };
+      }
+      if (method === "org.atgrp.internal.listMembers") {
+        return { members: [{ actor: { did: ALICE } }, { actor: { did: BOB } }] };
+      }
+      return {};
+    });
+    vi.mocked(groupSpaceProcedure).mockRejectedValue(
+      new Error(
+        "Creating this Space needs a group role with space.create. Sign in as a group admin so FamilySocial can create it, or grant the member role space.create.",
+      ),
+    );
+
+    await expect(listContactChatConversations(alice)).resolves.toEqual([
+      expect.objectContaining({ id: `contact:${BOB}`, kind: "contact" }),
+    ]);
+    const thread = await loadThread(alice, `contact:${BOB}`);
+    expect(thread.messages).toEqual([]);
+    expect(thread.blockers.join(" ")).not.toMatch(/space\.create|messenger Space/);
+    expect(thread.blockers[0]).toMatch(/accept the contact request/);
+    await expect(sendChatMessage(alice, `contact:${BOB}`, "hi")).rejects.toThrow(/accept/);
+    await expect(sendChatMessage(alice, `group:${legacyDid}`, "hi")).rejects.toThrow(/accept/);
+    await expect(loadThread(alice, `group:${legacyDid}`)).resolves.toMatchObject({
+      blockers: [expect.stringMatching(/accept the contact request/)],
+    });
+    const space = net.spaces.get(contactSpaceUri(ALICE, BOB));
+    expect(space?.policy).toEqual(contactSpacePolicy());
+    expect([...(space?.members.keys() ?? [])]).toEqual([BOB]);
+    expect(groupSpaceProcedure).not.toHaveBeenCalled();
+    expect(hostProcedure).not.toHaveBeenCalled();
+
+    vi.mocked(hostQuery).mockImplementation(async (_s, method) => {
+      if (method === "org.atgrp.internal.getActorGroups") {
+        return { groups: [{ did: legacyDid, handle: "dm-pair.example", displayName: "Chat" }] };
+      }
+      if (method === "org.atgrp.internal.getGroup") {
+        return {
+          group: {
+            did: legacyDid,
+            handle: "dm-pair.example",
+            displayName: "Chat",
+            description: CONTACT_CHAT_MARKER,
+          },
+          spaces: [],
+        };
+      }
+      return {};
+    });
+    await expect(loadThread(alice, `group:${legacyDid}`)).resolves.toEqual({
+      messages: [],
+      blockers: ["This contact chat is no longer open."],
+    });
+    await expect(sendChatMessage(alice, `group:${legacyDid}`, "hi")).rejects.toThrow(/no longer open/);
+    expect(groupSpaceProcedure).not.toHaveBeenCalled();
+  });
+
   it("keeps a request pending until the other person accepts", async () => {
     await expect(requestPendingContact(alice, BOB)).resolves.toMatchObject({ did: BOB, pending: true });
     expect(hostProcedure).not.toHaveBeenCalled();
