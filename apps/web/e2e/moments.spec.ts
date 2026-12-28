@@ -3,6 +3,16 @@ import { expect, test, type Page } from "@playwright/test";
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 const PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const TALL_PHOTO =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="2400"><rect width="900" height="2400" fill="#3366cc"/><rect width="900" height="160" fill="#f4d35e"/><rect y="2240" width="900" height="160" fill="#ee6c4d"/></svg>',
+  );
+const WIDE_PHOTO =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1200"><rect width="2400" height="1200" fill="#cc3366"/></svg>',
+  );
 
 type FeedMoment = {
   id: string;
@@ -58,6 +68,7 @@ async function mockSignedIn(
   page: Page,
   options: {
     photoUrl?: string;
+    avatarUrl?: string;
     delayFeedMs?: number;
     delayMembersMs?: number;
     delayReactionMs?: number;
@@ -119,6 +130,7 @@ async function mockSignedIn(
             kind: "famileo-group",
             name: "The Family",
             groupDid: FAMILY_DID,
+            avatarUrl: options.avatarUrl,
           },
           {
             id: "contact:did:plc:priya",
@@ -385,6 +397,9 @@ test("desktop moments feed supports members, share, react, comments, photo, and 
   const stage = page.getByTestId("photo-lightbox-stage");
   await stage.hover();
   await page.mouse.wheel(0, -120);
+  await expect
+    .poll(async () => Number(await page.getByTestId("photo-lightbox-photo").getAttribute("data-scale")))
+    .toBeGreaterThan(1);
   await stage.dispatchEvent("pointerdown", { clientX: 40, clientY: 40, pointerId: 1 });
   await stage.dispatchEvent("pointermove", { clientX: 80, clientY: 70, pointerId: 1 });
   await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
@@ -549,7 +564,204 @@ test("feed, members, and photos show loading placeholders", async ({ page }) => 
   await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
   await expect(page.getByText("Sunday roast is on.")).toBeVisible();
   await expect(page.getByTestId("photo-loading")).toBeVisible();
+  await page.getByTestId("moment-card").locator(".moment-photo-button").click();
+  await expect(page.getByTestId("photo-lightbox")).toBeVisible();
+  const lightboxLoading = page.getByTestId("photo-lightbox").getByTestId("photo-loading");
+  await expect(lightboxLoading).toBeVisible();
+  const loadingBox = await lightboxLoading.boundingBox();
+  expect(loadingBox?.width ?? 0).toBeGreaterThan(80);
+  expect(loadingBox?.height ?? 0).toBeGreaterThan(80);
+  await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "2 members", exact: true }).click();
   await expect(page.getByText("Loading members…")).toBeVisible();
   await expect(page.getByTestId("member-list")).toBeVisible();
+});
+
+async function expectFitsViewport(page: Page, selector: string) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("viewport missing");
+  const box = await page.locator(selector).boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  expect(box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.height).toBeLessThanOrEqual(viewport.height + 1);
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+}
+
+async function expectWholePhotoVisible(page: Page) {
+  const image = page.locator(".lightbox-photo-img");
+  await expect(image).toBeVisible();
+  await expectFitsViewport(page, ".lightbox-photo-img");
+  const ratio = await image.evaluate((node) => {
+    const img = node as HTMLImageElement;
+    const box = img.getBoundingClientRect();
+    return {
+      shown: box.width / box.height,
+      natural: img.naturalWidth / img.naturalHeight,
+    };
+  });
+  expect(ratio.shown).toBeGreaterThan(ratio.natural - 0.02);
+  expect(ratio.shown).toBeLessThan(ratio.natural + 0.02);
+}
+
+async function expectModalFits(page: Page, selector: string) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("viewport missing");
+  const modal = page.locator(selector);
+  await expect(modal).toBeVisible();
+  const box = await modal.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  const overflow = await modal.evaluate((node) => ({
+    scrollWidth: node.scrollWidth,
+    clientWidth: node.clientWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
+  if (viewport.width <= 899) {
+    const tabs = await page.locator(".phone-tabs").boundingBox();
+    if (tabs) expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1);
+  }
+}
+
+async function dispatchPointer(
+  page: Page,
+  testId: string,
+  type: string,
+  init: { pointerId: number; clientX: number; clientY: number; isPrimary?: boolean },
+) {
+  await page.getByTestId(testId).evaluate(
+    (element, payload) => {
+      element.dispatchEvent(
+        new PointerEvent(payload.type, {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+          ...payload.init,
+        }),
+      );
+    },
+    { type, init },
+  );
+}
+
+test("phone photos fit the screen and the viewer supports pinch and drag", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSignedIn(page, { photoUrl: TALL_PHOTO, avatarUrl: WIDE_PHOTO });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Groups" }).click();
+  await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
+  await expect(page.locator(".moment-photo-img")).toBeVisible();
+  await expectFitsViewport(page, ".moment-photo-img");
+
+  await page.getByRole("button", { name: /Comment/ }).click();
+  await expect(page.getByTestId("moment-modal")).toBeVisible();
+  await expectModalFits(page, "[data-testid='moment-modal']");
+  await expectFitsViewport(page, "[data-testid='moment-modal'] .moment-photo-img");
+  await expect(page.getByTestId("comment-list")).toBeVisible();
+  await page.getByTestId("moment-modal").getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Share a moment" }).click();
+  await page.getByLabel("Add a photo").setInputFiles({
+    name: "tall.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2400"><rect width="1200" height="2400" fill="#3366cc"/></svg>',
+    ),
+  });
+  await expect(page.getByTestId("photo-preview")).toBeVisible();
+  await expectModalFits(page, "dialog.modal-card");
+  await expectFitsViewport(page, ".share-preview");
+  await page.getByRole("dialog", { name: "Share a moment" }).getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Messages" }).click();
+  const avatar = page.locator(".avatar-photo").first();
+  await expect(avatar).toBeVisible();
+  await expectFitsViewport(page, ".avatar-photo");
+  const avatarBox = await avatar.boundingBox();
+  expect(avatarBox?.width ?? 0).toBeLessThanOrEqual(48);
+  expect(avatarBox?.height ?? 0).toBeLessThanOrEqual(48);
+
+  await page.getByRole("button", { name: "Moments", exact: true }).click();
+  await page.getByTestId("moment-card").locator(".moment-photo-button").click();
+  await expect(page.getByTestId("photo-lightbox")).toBeVisible();
+  await expectWholePhotoVisible(page);
+
+  const stageButton = page.getByTestId("photo-lightbox-stage");
+  await stageButton.click();
+  await expect(stageButton).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => Number(await page.getByTestId("photo-lightbox-photo").getAttribute("data-offset-x")))
+    .not.toBe(0);
+
+  const photo = page.getByTestId("photo-lightbox-photo");
+  await dispatchPointer(page, "photo-lightbox-stage", "pointerdown", {
+    pointerId: 1,
+    clientX: 140,
+    clientY: 420,
+    isPrimary: true,
+  });
+  await dispatchPointer(page, "photo-lightbox-stage", "pointerdown", {
+    pointerId: 2,
+    clientX: 240,
+    clientY: 420,
+    isPrimary: false,
+  });
+  await dispatchPointer(page, "photo-lightbox-stage", "pointermove", {
+    pointerId: 1,
+    clientX: 90,
+    clientY: 420,
+    isPrimary: true,
+  });
+  await dispatchPointer(page, "photo-lightbox-stage", "pointermove", {
+    pointerId: 2,
+    clientX: 290,
+    clientY: 420,
+    isPrimary: false,
+  });
+  await expect.poll(async () => Number(await photo.getAttribute("data-scale"))).toBeGreaterThan(1.5);
+
+  await dispatchPointer(page, "photo-lightbox-stage", "pointerup", {
+    pointerId: 2,
+    clientX: 290,
+    clientY: 420,
+  });
+  await dispatchPointer(page, "photo-lightbox-stage", "pointermove", {
+    pointerId: 1,
+    clientX: 150,
+    clientY: 500,
+    isPrimary: true,
+  });
+  await expect.poll(async () => Number(await photo.getAttribute("data-offset-y"))).not.toBe(0);
+
+  await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
+});
+
+test("short desktop keeps a vertical photo and tall modals inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await mockSignedIn(page, { photoUrl: TALL_PHOTO });
+  await page.goto("/");
+  await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
+
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await expectModalFits(page, "dialog.modal-card");
+  await page.getByRole("dialog", { name: "The Family members" }).getByRole("button", { name: "Close" }).click();
+
+  await page.getByTestId("moment-card").locator(".moment-open").click();
+  await expectModalFits(page, "[data-testid='moment-modal']");
+  await page.getByTestId("moment-modal").getByRole("button", { name: "Close" }).click();
+
+  await page.getByTestId("moment-card").locator(".moment-photo-button").click();
+  await expect(page.getByTestId("photo-lightbox")).toBeVisible();
+  await expectWholePhotoVisible(page);
+  await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
 });

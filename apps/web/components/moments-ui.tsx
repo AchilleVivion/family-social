@@ -21,6 +21,20 @@ import {
   photoNeedsCompression,
   preparePhotoForUpload,
 } from "@/lib/photo-upload";
+import {
+  PHOTO_PAN_STEP,
+  PHOTO_ZOOM_STEP,
+  RESET_ZOOM,
+  distanceBetween,
+  midpoint,
+  panFromStart,
+  panPhoto,
+  photoTransform,
+  pinchFromStart,
+  zoomPhoto,
+  type Point,
+  type ZoomView,
+} from "@/lib/photo-zoom";
 import type {
   Conversation,
   FamilyGroup,
@@ -487,6 +501,16 @@ export function ShareMomentModal({
   );
 }
 
+type PhotoGesture =
+  | { kind: "pan"; start: Point; view: ZoomView }
+  | {
+      kind: "pinch";
+      startDistance: number;
+      startMid: Point;
+      startScale: number;
+      view: ZoomView;
+    };
+
 export function PhotoLightbox({
   src,
   alt,
@@ -496,45 +520,104 @@ export function PhotoLightbox({
   alt: string;
   onClose: () => void;
 }>) {
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const [view, setView] = useState<ZoomView>(RESET_ZOOM);
+  const viewRef = useRef<ZoomView>(RESET_ZOOM);
+  const photoRef = useRef<HTMLSpanElement>(null);
+  const stageRef = useRef<HTMLButtonElement>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const gesture = useRef<PhotoGesture | null>(null);
   const { t } = usePreferences();
 
-  function zoomBy(delta: number) {
-    setScale((current) => Math.min(4, Math.max(1, current + delta)));
+  function commit(next: ZoomView) {
+    viewRef.current = next;
+    if (photoRef.current) photoRef.current.style.transform = photoTransform(next);
+    setView(next);
   }
+
+  function syncGesture() {
+    const points = [...pointers.current.values()];
+    if (points.length >= 2) {
+      gesture.current = {
+        kind: "pinch",
+        startDistance: distanceBetween(points[0], points[1]),
+        startMid: midpoint(points[0], points[1]),
+        startScale: viewRef.current.scale,
+        view: viewRef.current,
+      };
+      return;
+    }
+    if (points.length === 1) {
+      gesture.current = { kind: "pan", start: points[0], view: viewRef.current };
+      return;
+    }
+    gesture.current = null;
+  }
+
+  useEffect(() => {
+    const node = stageRef.current;
+    if (!node) return;
+    const blockBrowserGesture = (event: TouchEvent) => {
+      event.preventDefault();
+    };
+    node.addEventListener("touchmove", blockBrowserGesture, { passive: false });
+    node.addEventListener("gesturestart", blockBrowserGesture as EventListener, { passive: false });
+    return () => {
+      node.removeEventListener("touchmove", blockBrowserGesture);
+      node.removeEventListener("gesturestart", blockBrowserGesture as EventListener);
+    };
+  }, []);
 
   function onWheel(event: ReactWheelEvent<HTMLButtonElement>) {
     event.preventDefault();
-    zoomBy(event.deltaY < 0 ? 0.2 : -0.2);
+    commit(zoomPhoto(viewRef.current, event.deltaY < 0 ? PHOTO_ZOOM_STEP : -PHOTO_ZOOM_STEP));
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y };
+    event.preventDefault();
+    event.currentTarget.focus();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic test events may not own a capturable pointer.
+    }
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    syncGesture();
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!drag.current) return;
-    setOffset({
-      x: drag.current.ox + event.clientX - drag.current.x,
-      y: drag.current.oy + event.clientY - drag.current.y,
-    });
+    if (!pointers.current.has(event.pointerId) || !gesture.current) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const points = [...pointers.current.values()];
+    if (gesture.current.kind === "pinch" && points.length >= 2) {
+      commit(
+        pinchFromStart(
+          gesture.current.view,
+          gesture.current.startDistance,
+          gesture.current.startMid,
+          points[0],
+          points[1],
+          gesture.current.startScale,
+        ),
+      );
+      return;
+    }
+    if (gesture.current.kind === "pan" && points.length === 1) {
+      commit(panFromStart(gesture.current.view, gesture.current.start, points[0]));
+    }
   }
 
-  function onPointerUp() {
-    drag.current = null;
+  function onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+    pointers.current.delete(event.pointerId);
+    syncGesture();
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    const step = 24;
-    if (event.key === "ArrowLeft") setOffset((current) => ({ ...current, x: current.x - step }));
-    if (event.key === "ArrowRight") setOffset((current) => ({ ...current, x: current.x + step }));
-    if (event.key === "ArrowUp") setOffset((current) => ({ ...current, y: current.y - step }));
-    if (event.key === "ArrowDown") setOffset((current) => ({ ...current, y: current.y + step }));
-    if (event.key === "+" || event.key === "=") zoomBy(0.2);
-    if (event.key === "-" || event.key === "_") zoomBy(-0.2);
+    if (event.key === "ArrowLeft") commit(panPhoto(viewRef.current, -PHOTO_PAN_STEP, 0));
+    if (event.key === "ArrowRight") commit(panPhoto(viewRef.current, PHOTO_PAN_STEP, 0));
+    if (event.key === "ArrowUp") commit(panPhoto(viewRef.current, 0, -PHOTO_PAN_STEP));
+    if (event.key === "ArrowDown") commit(panPhoto(viewRef.current, 0, PHOTO_PAN_STEP));
+    if (event.key === "+" || event.key === "=") commit(zoomPhoto(viewRef.current, PHOTO_ZOOM_STEP));
+    if (event.key === "-" || event.key === "_") commit(zoomPhoto(viewRef.current, -PHOTO_ZOOM_STEP));
   }
 
   return (
@@ -548,6 +631,7 @@ export function PhotoLightbox({
         {t("close")}
       </button>
       <button
+        ref={stageRef}
         type="button"
         className="lightbox-stage"
         data-testid="photo-lightbox-stage"
@@ -557,11 +641,18 @@ export function PhotoLightbox({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
         onKeyDown={onKeyDown}
       >
         <span
+          ref={photoRef}
           className="lightbox-photo"
-          style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
+          data-testid="photo-lightbox-photo"
+          data-scale={view.scale}
+          data-offset-x={view.x}
+          data-offset-y={view.y}
+          style={{ transform: photoTransform(view) }}
         >
           <LoadingPhoto className="lightbox-photo-img" src={src} alt={alt} />
         </span>
