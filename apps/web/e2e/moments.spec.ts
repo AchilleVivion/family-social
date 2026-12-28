@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 const PHOTO =
@@ -338,6 +339,17 @@ async function mockSignedIn(
       contentType: "application/json",
       body: JSON.stringify({ messages: [], blockers: [] }),
     });
+  });
+  await mockReadState(page, {
+    notices: () => [
+      {
+        id: "invite:did:plc:invitegroup",
+        kind: "invite",
+        title: "Cousins",
+        preview: "FamilySocial group invite",
+        createdAt: "2026-12-26T10:00:00.000Z",
+      },
+    ],
   });
 }
 

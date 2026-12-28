@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
@@ -325,6 +326,20 @@ async function mockSignedIn(page: Page): Promise<UpdatesMock> {
       body: JSON.stringify({ ok: true }),
     });
   });
+  await mockReadState(page, {
+    notices: () => mock.notices,
+    inbox: () => [
+      {
+        chatId: `group:${FAMILY_DID}`,
+        conversationName: "The Family",
+        messageId: "family-1",
+        author: "Priya",
+        preview: "Latest family note",
+        createdAt: "2026-12-26T11:00:00.000Z",
+        mine: false,
+      },
+    ],
+  });
   return mock;
 }
 
@@ -404,7 +419,7 @@ test("messages plus can request a contact and notifications accept it", async ({
       handle: "dm-abcd.family-social-group-host.fly.dev",
       name: "Chat with cousin",
       message: "FamilySocial contact chat",
-      createdAt: "2026-12-26T12:00:00.000Z",
+      createdAt: new Date().toISOString(),
     },
   ];
   mock.notices = [
@@ -413,7 +428,7 @@ test("messages plus can request a contact and notifications accept it", async ({
       kind: "contact-request",
       title: "Chat with cousin",
       preview: "Contact request",
-      createdAt: "2026-12-26T12:00:00.000Z",
+      createdAt: new Date().toISOString(),
     },
   ];
   await expect(page.getByTestId("notifications-count")).toBeVisible({ timeout: 8000 });

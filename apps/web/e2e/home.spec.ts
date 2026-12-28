@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
@@ -6,6 +7,7 @@ type MessengerMock = {
   delays: Map<string, number>;
   priyaId: string;
   priyaPreview: string;
+  priyaAt: string;
   sendDelayMs: number;
 };
 
@@ -14,6 +16,7 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
     delays: new Map(),
     priyaId: "priya-1",
     priyaPreview: "Can you send the picnic photos?",
+    priyaAt: "2026-12-26T09:12:00.000Z",
     sendDelayMs: 0,
   };
   await page.route("**/api/auth/session", async (route) => {
@@ -272,6 +275,18 @@ async function mockSignedIn(page: Page): Promise<MessengerMock> {
       }),
     });
   });
+  await mockReadState(page, {
+    notices: () => [
+      {
+        id: "invite:did:plc:invitegroup",
+        kind: "invite",
+        title: "Cousins",
+        preview: "FamilySocial group invite",
+        createdAt: "2026-12-26T10:00:00.000Z",
+      },
+    ],
+    inbox: () => inboxItems(mock),
+  });
   return mock;
 }
 
@@ -301,7 +316,7 @@ function inboxItems(mock: MessengerMock) {
       messageId: mock.priyaId,
       author: "Priya",
       preview: mock.priyaPreview,
-      createdAt: "2026-12-26T09:12:00.000Z",
+      createdAt: mock.priyaAt,
       mine: false,
     },
   ];
@@ -506,6 +521,7 @@ test("a new message in another chat shows a toast and unread count", async ({ pa
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
   mock.priyaId = "priya-2";
   mock.priyaPreview = "The picnic photos are ready.";
+  mock.priyaAt = new Date().toISOString();
   await expect(page.getByTestId("message-toast")).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId("message-toast")).toContainText("The picnic photos are ready.");
   await backToChats(page);
@@ -557,6 +573,7 @@ test("phone toast and unread count appear for a message in another chat", async 
   await expect(page.getByText("Cousins chat: movie night at mine?")).toBeVisible();
   mock.priyaId = "priya-2";
   mock.priyaPreview = "The picnic photos are ready.";
+  mock.priyaAt = new Date().toISOString();
   await expect(page.getByTestId("message-toast")).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId("message-toast")).toContainText("The picnic photos are ready.");
   await page.getByRole("button", { name: "Back to chats" }).click();

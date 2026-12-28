@@ -66,8 +66,18 @@ import type {
   Moment,
   NoticeItem,
   NotificationsResponse,
+  ReadCursors,
+  ReadStateResponse,
   ThreadResponse,
 } from "@/lib/family/types";
+import {
+  emptyReadCursors,
+  emptyUnreadSummary,
+  markChatOpened,
+  markNotificationsOpened,
+  summarizeUnread,
+  type UnreadSummary,
+} from "@/lib/family/unread-counts";
 
 type SignedInProfile = {
   did: string;
@@ -147,6 +157,9 @@ export function AppShell() {
   const [inboxItems, setInboxItems] = useState<InboxItem[]>([]);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [noticeCount, setNoticeCount] = useState(0);
+  const [unreadSummary, setUnreadSummary] = useState<UnreadSummary>(emptyUnreadSummary);
+  const [unreadLoading, setUnreadLoading] = useState(true);
+  const [readPending, setReadPending] = useState<string | null>(null);
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(true);
   const [draft, setDraft] = useState("");
@@ -164,6 +177,14 @@ export function AppShell() {
   const threadCacheRef = useRef<ThreadCache>({});
   const toastTimerRef = useRef<number | null>(null);
   const menuIdRef = useRef<MenuId>("moments");
+  const inboxItemsRef = useRef<InboxItem[]>([]);
+  const noticesRef = useRef<NoticeItem[]>([]);
+  const readCursorsRef = useRef<ReadCursors>(emptyReadCursors());
+  const unreadReadyRef = useRef(false);
+  const readWriteRef = useRef(0);
+  const readPendingRef = useRef<string | null>(null);
+  const serverUnreadRef = useRef<UnreadSummary>(emptyUnreadSummary());
+  const serverCursorsRef = useRef<ReadCursors>(emptyReadCursors());
 
   const visible = visibleThread(threadCache, chatId, chatOpen);
   const thread = visible.messages;
@@ -222,6 +243,116 @@ export function AppShell() {
   function writeCache(next: ThreadCache) {
     threadCacheRef.current = next;
     setThreadCache(next);
+    publishUnread();
+  }
+
+  function threadsFromCache(): Record<string, ChatMessage[]> {
+    const next: Record<string, ChatMessage[]> = {};
+    for (const [id, thread] of Object.entries(threadCacheRef.current)) {
+      next[id] = thread.messages;
+    }
+    return next;
+  }
+
+  function publishUnread() {
+    if (!unreadReadyRef.current) return;
+    const local = summarizeUnread({
+      cursors: readCursorsRef.current,
+      notices: noticesRef.current,
+      inbox: inboxItemsRef.current,
+      threads: threadsFromCache(),
+      openChatId: chatIdRef.current,
+      chatOpen: chatOpenRef.current,
+      notificationsOpen: menuIdRef.current === "notifications",
+    });
+    const chats: UnreadCounts = { ...local.chats };
+    for (const [chatId, count] of Object.entries(serverUnreadRef.current.chats)) {
+      if (chatOpenRef.current && chatIdRef.current === chatId) continue;
+      const localOpened = readCursorsRef.current.chats[chatId] || readCursorsRef.current.baselineAt;
+      const serverOpened =
+        serverCursorsRef.current.chats[chatId] || serverCursorsRef.current.baselineAt;
+      if (localOpened > serverOpened) continue;
+      chats[chatId] = Math.max(chats[chatId] ?? 0, count);
+    }
+    const messages = Object.values(chats).reduce((sum, count) => sum + count, 0);
+    const groupMessages = Object.entries(chats)
+      .filter(([chatId]) => chatId.startsWith("group:"))
+      .reduce((sum, [, count]) => sum + count, 0);
+    const notificationsOpen = menuIdRef.current === "notifications";
+    const notificationsMarked =
+      readCursorsRef.current.notificationsOpenedAt >
+      serverCursorsRef.current.notificationsOpenedAt;
+    const notifications = notificationsOpen
+      ? 0
+      : notificationsMarked
+        ? local.notifications
+        : Math.max(local.notifications, serverUnreadRef.current.notifications);
+    const groupNoticeGuess = Math.max(0, local.groups - Object.entries(local.chats)
+      .filter(([chatId]) => chatId.startsWith("group:"))
+      .reduce((sum, [, count]) => sum + count, 0));
+    const serverGroupNotices = Math.max(
+      0,
+      serverUnreadRef.current.groups -
+        Object.entries(serverUnreadRef.current.chats)
+          .filter(([chatId]) => chatId.startsWith("group:"))
+          .reduce((sum, [, count]) => sum + count, 0),
+    );
+    const groupNotices = notificationsOpen
+      ? 0
+      : notificationsMarked
+        ? groupNoticeGuess
+        : Math.max(groupNoticeGuess, serverGroupNotices);
+    const summary = {
+      notifications,
+      messages,
+      groups: groupNotices + groupMessages,
+      chats,
+    };
+    unreadRef.current = summary.chats;
+    setUnread(summary.chats);
+    setNoticeCount(summary.notifications);
+    setUnreadSummary(summary);
+  }
+
+  async function persistRead(target: "notifications" | "chat", chat?: string) {
+    const openedAt = new Date().toISOString();
+    readCursorsRef.current =
+      target === "notifications"
+        ? markNotificationsOpened(readCursorsRef.current, openedAt)
+        : markChatOpened(readCursorsRef.current, chat ?? "", openedAt);
+    publishUnread();
+    const writeId = ++readWriteRef.current;
+    const pendingKey = target === "notifications" ? "notifications" : chat ?? "chat";
+    readPendingRef.current = pendingKey;
+    setReadPending(pendingKey);
+    try {
+      const data = await readJson<ReadStateResponse>(
+        await fetch("/api/family/read-state", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            target,
+            chat,
+            openedAt,
+          }),
+        }),
+      );
+      if (writeId !== readWriteRef.current) return;
+      readCursorsRef.current = data.cursors;
+      serverCursorsRef.current = data.cursors;
+      serverUnreadRef.current = data.unread ?? emptyUnreadSummary();
+      unreadReadyRef.current = true;
+      publishUnread();
+    } catch {
+      if (writeId !== readWriteRef.current) return;
+      readCursorsRef.current = serverCursorsRef.current;
+      publishUnread();
+    } finally {
+      if (writeId === readWriteRef.current) {
+        readPendingRef.current = null;
+        setReadPending(null);
+      }
+    }
   }
 
   function showToast(notice: ToastNotice) {
@@ -235,7 +366,9 @@ export function AppShell() {
     setInboxItems((current) => {
       const byChat = new Map(current.map((item) => [item.chatId, item]));
       for (const item of items) byChat.set(item.chatId, item);
-      return [...byChat.values()];
+      const next = [...byChat.values()];
+      inboxItemsRef.current = next;
+      return next;
     });
     const result = applyInboxSnapshot({
       items,
@@ -246,9 +379,17 @@ export function AppShell() {
       chatOpen: chatOpenRef.current,
     });
     seenRef.current = result.seen;
-    unreadRef.current = result.unread;
     inboxPrimedRef.current = result.primed;
-    setUnread(result.unread);
+    if (chatOpenRef.current && chatIdRef.current) {
+      const viewing = items.find((item) => item.chatId === chatIdRef.current && !item.mine);
+      if (viewing && viewing.createdAt > (readCursorsRef.current.chats[viewing.chatId] || "")) {
+        void persistRead("chat", viewing.chatId);
+      } else {
+        publishUnread();
+      }
+    } else {
+      publishUnread();
+    }
     const latest = result.incoming.at(-1);
     if (latest) {
       showToast({
@@ -271,6 +412,7 @@ export function AppShell() {
 
   function applyNotices(next: NoticeItem[] | undefined) {
     if (!Array.isArray(next)) return;
+    noticesRef.current = next;
     setNotices(next);
     const result = applyNoticeSnapshot({
       ids: next.map((item) => item.id),
@@ -279,15 +421,6 @@ export function AppShell() {
     });
     seenNoticesRef.current = result.seen;
     noticesPrimedRef.current = result.primed;
-    const unseen = next.filter((item) => item.kind !== "moment" || result.incoming.includes(item.id));
-    const pending = next.filter(
-      (item) =>
-        item.kind === "invite" ||
-        item.kind === "contact-request" ||
-        item.kind === "contact-accepted" ||
-        result.incoming.includes(item.id),
-    );
-    setNoticeCount(menuIdRef.current === "notifications" ? 0 : pending.length || unseen.length);
     const latestId = result.incoming.at(-1);
     const latest = next.find((item) => item.id === latestId);
     if (latest) {
@@ -301,8 +434,16 @@ export function AppShell() {
     }
     if (menuIdRef.current === "notifications") {
       for (const item of next) seenNoticesRef.current[item.id] = true;
-      setNoticeCount(0);
+      const newest = next.reduce(
+        (latestAt, item) => (item.createdAt > latestAt ? item.createdAt : latestAt),
+        readCursorsRef.current.notificationsOpenedAt,
+      );
+      if (newest > readCursorsRef.current.notificationsOpenedAt) {
+        void persistRead("notifications");
+        return;
+      }
     }
+    publishUnread();
   }
 
   async function refreshNotifications() {
@@ -415,12 +556,31 @@ export function AppShell() {
         setFeedBlockers(feed.blockers);
         setFeedLoading(false);
         await refreshNotifications().catch(() => setNotificationsLoading(false));
+        try {
+          const readState = await readJson<ReadStateResponse>(
+            await fetch("/api/family/read-state", { cache: "no-store" }),
+          );
+          if (cancelled) return;
+          readCursorsRef.current = readState.cursors;
+          serverCursorsRef.current = readState.cursors;
+          serverUnreadRef.current = readState.unread ?? emptyUnreadSummary();
+          unreadReadyRef.current = true;
+          setUnreadLoading(false);
+          publishUnread();
+        } catch {
+          if (cancelled) return;
+          readCursorsRef.current = emptyReadCursors(new Date().toISOString());
+          unreadReadyRef.current = true;
+          setUnreadLoading(false);
+          publishUnread();
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : t("loadFamilyFailed"));
           setFeedLoading(false);
           setNotificationsLoading(false);
+          setUnreadLoading(false);
         }
       });
     return () => {
@@ -469,6 +629,20 @@ export function AppShell() {
     }
 
     noticeTimer = window.setInterval(() => void pollNotices(), 4000);
+    const readTimer = window.setInterval(() => {
+      void fetch("/api/family/read-state", { cache: "no-store" })
+        .then((response) => readJson<ReadStateResponse>(response))
+        .then((data) => {
+          if (cancelled || readPendingRef.current) return;
+          readCursorsRef.current = data.cursors;
+          serverCursorsRef.current = data.cursors;
+          serverUnreadRef.current = data.unread ?? emptyUnreadSummary();
+          unreadReadyRef.current = true;
+          setUnreadLoading(false);
+          publishUnread();
+        })
+        .catch(() => undefined);
+    }, 5000);
 
     try {
       source = new EventSource("/api/family/messages/live");
@@ -494,6 +668,7 @@ export function AppShell() {
       source?.close();
       if (pollTimer != null) window.clearInterval(pollTimer);
       if (noticeTimer != null) window.clearInterval(noticeTimer);
+      window.clearInterval(readTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
     // applyInbox reads refs so the live subscription can stay mounted for the session.
@@ -600,6 +775,7 @@ export function AppShell() {
     setThreadLoadingChatId(threadCacheRef.current[next] ? null : next);
     unreadRef.current = clearUnread(unreadRef.current, next);
     setUnread(unreadRef.current);
+    void persistRead("chat", next);
     void refreshThread(next).catch((error: unknown) => {
       if (isStaleThreadResponse(next, chatIdRef.current, chatOpenRef.current)) return;
       writeCache(
@@ -615,9 +791,12 @@ export function AppShell() {
   }
 
   function closeChat() {
+    const closing = chatOpenRef.current ? chatIdRef.current : null;
     chatOpenRef.current = false;
     setChatOpen(false);
     setThreadLoadingChatId(null);
+    if (closing) void persistRead("chat", closing);
+    else publishUnread();
   }
 
   function openMenu(next: MenuId) {
@@ -627,6 +806,9 @@ export function AppShell() {
     if (next === "notifications") {
       for (const item of notices) seenNoticesRef.current[item.id] = true;
       setNoticeCount(0);
+      void persistRead("notifications");
+    } else {
+      publishUnread();
     }
   }
 
@@ -811,6 +993,8 @@ export function AppShell() {
           bootstrap={bootstrap}
           loadError={loadError}
           noticeCount={noticeCount}
+          unreadLoading={unreadLoading}
+          readPending={readPending}
           leftScrollRef={leftScrollRef}
           onOpenMenu={openMenu}
           onSelectGroup={selectGroup}
@@ -909,6 +1093,7 @@ export function AppShell() {
             threadLoadingChatId,
           )}
           unread={unread}
+          readPending={readPending}
           draft={draft}
           messageListRef={messageListRef}
           bootstrap={bootstrap}
@@ -960,6 +1145,10 @@ export function AppShell() {
 
       <PhoneTabs
         phonePane={phonePane}
+        groupsCount={unreadSummary.groups}
+        messagesCount={unreadSummary.messages}
+        unreadLoading={unreadLoading}
+        readPending={readPending}
         onGroups={() => setPhonePane("groups")}
         onMoments={() => {
           setPhonePane("moments");
@@ -984,6 +1173,8 @@ function LeftPane({
   bootstrap,
   loadError,
   noticeCount,
+  unreadLoading,
+  readPending,
   leftScrollRef,
   onOpenMenu,
   onSelectGroup,
@@ -998,6 +1189,8 @@ function LeftPane({
   bootstrap: FamilyBootstrap | null;
   loadError: string | null;
   noticeCount: number;
+  unreadLoading: boolean;
+  readPending: string | null;
   leftScrollRef: RefObject<HTMLDivElement | null>;
   onOpenMenu: (next: MenuId) => void;
   onSelectGroup: (next: string) => void;
@@ -1054,12 +1247,28 @@ function LeftPane({
               className={`menu-item ${menuId === item.id ? "is-selected" : ""}`}
               aria-current={menuId === item.id ? "page" : undefined}
               onClick={() => onOpenMenu(item.id)}
+              aria-busy={item.id === "notifications" && readPending === "notifications"}
             >
               <span>{item.label}</span>
-              {item.id === "notifications" && noticeCount > 0 ? (
-                <span className="unread-count" data-testid="notifications-count">
+              {item.id === "notifications" && unreadLoading ? (
+                <span
+                  className="unread-count is-loading"
+                  data-testid="notifications-count-loading"
+                  aria-label={t("loadingUnread")}
+                >
+                  …
+                </span>
+              ) : null}
+              {item.id === "notifications" && !unreadLoading && noticeCount > 0 ? (
+                <span
+                  className={`unread-count ${readPending === "notifications" ? "is-pending" : ""}`}
+                  data-testid="notifications-count"
+                >
                   {noticeCount}
                 </span>
+              ) : null}
+              {item.id === "notifications" && readPending === "notifications" ? (
+                <span className="sr-only">{t("markingRead")}</span>
               ) : null}
             </button>
           ))}
@@ -1547,6 +1756,7 @@ function MessagesPane({
   blockers,
   loading,
   unread,
+  readPending,
   draft,
   messageListRef,
   bootstrap,
@@ -1576,6 +1786,7 @@ function MessagesPane({
   blockers: string[];
   loading: boolean;
   unread: UnreadCounts;
+  readPending: string | null;
   draft: string;
   messageListRef: RefObject<HTMLDivElement | null>;
   bootstrap: FamilyBootstrap | null;
@@ -1657,6 +1868,7 @@ function MessagesPane({
                 className={`chat-item ${chatId === item.id ? "is-selected" : ""}`}
                 aria-pressed={chatId === item.id}
                 onClick={() => onSelectChat(item.id)}
+                aria-busy={readPending === item.id}
               >
                 {conversationAvatar(item)}
                 <span className="chat-item-copy">
@@ -1664,9 +1876,15 @@ function MessagesPane({
                   <span className="muted">{kindLabel(item.kind)}</span>
                 </span>
                 {unread[item.id] ? (
-                  <span className="unread-count" data-testid={`unread-${item.id}`}>
+                  <span
+                    className={`unread-count ${readPending === item.id ? "is-pending" : ""}`}
+                    data-testid={`unread-${item.id}`}
+                  >
                     {unread[item.id]}
                   </span>
+                ) : null}
+                {readPending === item.id ? (
+                  <span className="sr-only">{t("markingRead")}</span>
                 ) : null}
               </button>
             ))}
@@ -1853,34 +2071,72 @@ function MessagesPane({
 
 function PhoneTabs({
   phonePane,
+  groupsCount,
+  messagesCount,
+  unreadLoading,
+  readPending,
   onGroups,
   onMoments,
   onMessages,
 }: Readonly<{
   phonePane: PhonePane;
+  groupsCount: number;
+  messagesCount: number;
+  unreadLoading: boolean;
+  readPending: string | null;
   onGroups: () => void;
   onMoments: () => void;
   onMessages: () => void;
 }>) {
   const { t } = usePreferences();
-  const tabs: { id: PhonePane; label: string; onClick: () => void }[] = [
-    { id: "groups", label: t("groups"), onClick: onGroups },
-    { id: "moments", label: t("moments"), onClick: onMoments },
-    { id: "messages", label: t("messages"), onClick: onMessages },
+  const tabs: {
+    id: PhonePane;
+    label: string;
+    count: number;
+    onClick: () => void;
+  }[] = [
+    { id: "groups", label: t("groups"), count: groupsCount, onClick: onGroups },
+    { id: "moments", label: t("moments"), count: 0, onClick: onMoments },
+    { id: "messages", label: t("messages"), count: messagesCount, onClick: onMessages },
   ];
   return (
     <nav className="phone-tabs" aria-label={t("phoneSections")}>
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          className={phonePane === tab.id ? "is-selected" : ""}
-          aria-current={phonePane === tab.id ? "page" : undefined}
-          onClick={tab.onClick}
-        >
-          {tab.label}
-        </button>
-      ))}
+      {tabs.map((tab) => {
+        const pending =
+          (tab.id === "messages" && Boolean(readPending?.startsWith("group:") || readPending?.startsWith("contact:"))) ||
+          (tab.id === "groups" &&
+            (readPending === "notifications" || Boolean(readPending?.startsWith("group:"))));
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            className={phonePane === tab.id ? "is-selected" : ""}
+            aria-current={phonePane === tab.id ? "page" : undefined}
+            aria-busy={pending}
+            onClick={tab.onClick}
+          >
+            {tab.label}
+            {unreadLoading && (tab.id === "groups" || tab.id === "messages") ? (
+              <span
+                className="unread-count is-loading"
+                data-testid={`${tab.id}-tab-count-loading`}
+                aria-label={t("loadingUnread")}
+              >
+                …
+              </span>
+            ) : null}
+            {!unreadLoading && tab.count > 0 ? (
+              <span
+                className={`unread-count ${pending ? "is-pending" : ""}`}
+                data-testid={`${tab.id}-tab-count`}
+              >
+                {tab.count}
+              </span>
+            ) : null}
+            {pending ? <span className="sr-only">{t("markingRead")}</span> : null}
+          </button>
+        );
+      })}
     </nav>
   );
 }

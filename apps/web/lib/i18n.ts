@@ -11,6 +11,8 @@ const table = {
   profile: ["Profile", "Profil"],
   settings: ["Settings", "Réglages"],
   notifications: ["Notifications", "Notifications"],
+  loadingUnread: ["Loading unread counts", "Chargement des compteurs non lus"],
+  markingRead: ["Marking as read", "Marquage comme lu"],
   yourGroups: ["Your groups", "Vos groupes"],
   createMomentsGroup: ["Create a moments group", "Créer un groupe Moments"],
   home: ["Home", "Accueil"],

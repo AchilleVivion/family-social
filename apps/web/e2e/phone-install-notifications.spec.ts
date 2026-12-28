@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
@@ -86,6 +87,7 @@ async function mockSignedIn(page: Page) {
       body: JSON.stringify({ items: [], messages: [], blockers: [] }),
     });
   });
+  await mockReadState(page);
 }
 
 async function mockPushApis(page: Page, options?: { subscribeDelayMs?: number }) {
