@@ -81,8 +81,28 @@ if (!request.subjectExists(LEXICONS)) {
       typeKey: 'MESSENGER_SPACE_TYPE',
       skeyKey: 'MESSENGER_SPACE_KEY',
       band: 'Messenger',
-      purpose: 'Group and contact chat records; this server does not store messages',
+      purpose: constants.CONTACT_SPACE_TYPE
+        ? 'Group chat records; this server does not store messages'
+        : 'Group and contact chat records; this server does not store messages',
       kinds: ['famileo', 'messenger-only', 'contact-chat'],
+    },
+    {
+      id: 'space:contact',
+      label: 'Contact chat Space',
+      typeKey: 'CONTACT_SPACE_TYPE',
+      skeyKey: '',
+      band: 'Messenger',
+      purpose: 'One-to-one chat owned by the inviter; only the two contacts can read or write',
+      kinds: ['contact-chat'],
+    },
+    {
+      id: 'space:contact-inbox',
+      label: 'Contact request mailbox',
+      typeKey: 'CONTACT_INBOX_SPACE_TYPE',
+      skeyKey: 'CONTACT_INBOX_SPACE_KEY',
+      band: 'Messenger',
+      purpose: 'Contact requests that only the recipient can read',
+      kinds: ['member'],
     },
     {
       id: 'space:inbox',
@@ -143,7 +163,7 @@ if (!request.subjectExists(LEXICONS)) {
       key: 'MESSENGER_MESSAGE_COLLECTION',
       space: 'space:messenger',
       band: 'Messenger',
-      writes: 'Group or contact message record',
+      writes: constants.CONTACT_SPACE_TYPE ? 'Group message record' : 'Group or contact message record',
     },
     {
       id: 'collection:messenger-grain',
@@ -152,6 +172,30 @@ if (!request.subjectExists(LEXICONS)) {
       space: 'space:messenger',
       band: 'Messenger',
       writes: 'Read-compatible Grain chat records',
+    },
+    {
+      id: 'collection:contact-message',
+      label: 'Contact message',
+      key: 'CONTACT_MESSAGE_COLLECTION',
+      space: 'space:contact',
+      band: 'Messenger',
+      writes: 'One-to-one message record',
+    },
+    {
+      id: 'collection:contact-member',
+      label: 'Contact acceptance',
+      key: 'CONTACT_MEMBER_COLLECTION',
+      space: 'space:contact',
+      band: 'Messenger',
+      writes: 'Acceptance written by the invitee',
+    },
+    {
+      id: 'collection:contact-request',
+      label: 'Contact request',
+      key: 'CONTACT_REQUEST_COLLECTION',
+      space: 'space:contact-inbox',
+      band: 'Messenger',
+      writes: 'Request left in the recipient mailbox',
     },
     {
       id: 'collection:invite',
@@ -198,8 +242,10 @@ if (!request.subjectExists(LEXICONS)) {
       id: 'kind:contact-chat',
       label: 'Contact chat',
       band: 'Group kinds',
-      spaces: ['space:messenger'],
-      detail: constants.CONTACT_CHAT_MARKER || 'Two-person messenger group',
+      spaces: [constants.CONTACT_SPACE_TYPE ? 'space:contact' : 'space:messenger'],
+      detail: constants.CONTACT_SPACE_TYPE
+        ? 'One-to-one Space between two contacts'
+        : constants.CONTACT_CHAT_MARKER || 'Two-person messenger group',
     },
   ]
 

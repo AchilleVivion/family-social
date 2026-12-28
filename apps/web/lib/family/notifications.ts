@@ -48,7 +48,7 @@ export async function loadNotifications(
       createdAt: invite.createdAt,
     })),
     ...contactRequests.map((request) => ({
-      id: `contact:${request.groupDid}`,
+      id: `contact:${request.space ? request.did : request.groupDid}`,
       kind: "contact-request" as const,
       title: request.name,
       preview: request.message || "Contact request",

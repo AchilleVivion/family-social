@@ -19,6 +19,8 @@ type UpdatesMock = {
   conversations: Array<Record<string, unknown>>;
   contactRequests: Array<{
     groupDid: string;
+    did?: string;
+    space?: string;
     handle: string;
     name: string;
     message: string;
@@ -543,4 +545,140 @@ test("contact request failure stays visible", async ({ page }) => {
   await dialog.getByLabel("Bluesky handle").fill("missing.bsky.social");
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByTestId("create-group-error")).toBeVisible();
+});
+
+const COUSIN = "did:plc:cousin";
+const COUSIN_SPACE = `at:space/${COUSIN}/social.familysocial.contact.chat/did:plc:testfamily`;
+
+function directRequest() {
+  return {
+    groupDid: "",
+    did: COUSIN,
+    space: COUSIN_SPACE,
+    handle: "cousin.bsky.social",
+    name: "cousin.bsky.social",
+    message: "FamilySocial contact request from cousin.bsky.social",
+    createdAt: "2026-12-28T12:00:00.000Z",
+  };
+}
+
+test("one-to-one contact request is accepted and messages are sent", async ({ page }) => {
+  const mock = await mockSignedIn(page);
+  mock.contactRequests = [directRequest()];
+  const answers: unknown[] = [];
+  const messages: Array<Record<string, unknown>> = [
+    {
+      id: `${COUSIN_SPACE}/${COUSIN}/social.familysocial.contact.message/1`,
+      chatId: `contact:${COUSIN}`,
+      author: "cousin.bsky.social",
+      authorDid: COUSIN,
+      text: "Thanks for accepting",
+      when: "now",
+      mine: false,
+      createdAt: "2026-12-28T12:01:00.000Z",
+    },
+  ];
+  await page.route("**/api/family/contacts**", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    answers.push(route.request().postDataJSON());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    mock.contactRequests = [];
+    mock.conversations = [
+      { id: `contact:${COUSIN}`, kind: "contact", name: "cousin.bsky.social", did: COUSIN },
+    ];
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/family/messages**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/family/messages") return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { chat: string; text: string };
+      const uri = `${COUSIN_SPACE}/did:plc:testfamily/social.familysocial.contact.message/2`;
+      messages.push({
+        id: uri,
+        chatId: body.chat,
+        author: "alex.bsky.social",
+        authorDid: "did:plc:testfamily",
+        text: body.text,
+        when: "now",
+        mine: true,
+        createdAt: "2026-12-28T12:02:00.000Z",
+      });
+      return route.fulfill({ json: { ok: true, uri, cid: "cid" } });
+    }
+    await route.fulfill({ json: { messages, blockers: [] } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  const requests = page.getByTestId("contact-request-notifications");
+  await requests.getByRole("button", { name: "Accept" }).click();
+  await expect(requests.getByRole("button", { name: /Accepting/ })).toBeDisabled();
+  const chat = page.getByTestId("chat-list").getByRole("button", { name: /cousin.bsky.social/ });
+  await expect(chat).toBeVisible();
+  await expect(requests).toHaveCount(0);
+  expect(answers).toEqual([{ did: COUSIN, accept: true, decline: false }]);
+
+  await chat.click();
+  await expect(page.getByTestId("message-loading")).toBeVisible();
+  await expect(page.getByText("Thanks for accepting")).toBeVisible();
+  await page.getByLabel("Message cousin.bsky.social").fill("See you Sunday");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("See you Sunday")).toBeVisible();
+  await expect(page.getByTestId("send-status")).toHaveText(/Sending/);
+  await expect(page.getByTestId("send-status")).toHaveText(/Sent/);
+  expect(messages.at(-1)?.chatId).toBe(`contact:${COUSIN}`);
+});
+
+test("one-to-one contact request shows progress, can be declined, and acceptance refreshes chats", async ({
+  page,
+}) => {
+  const mock = await mockSignedIn(page);
+  const answers: unknown[] = [];
+  await page.route("**/api/family/contacts**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    if (route.request().method() === "PATCH") {
+      answers.push(route.request().postDataJSON());
+      mock.contactRequests = [];
+      return route.fulfill({ json: { ok: true } });
+    }
+    await route.fulfill({ json: { did: "did:plc:aunt", pending: true, blockers: [] } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "Create a messages group" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a messages group" });
+  await dialog.getByLabel("Bluesky handle").fill("aunt.bsky.social");
+  await dialog.getByRole("button", { name: "Send request" }).click();
+  await expect(dialog.getByRole("button", { name: "Sending…" })).toBeDisabled();
+  await expect(dialog.getByTestId("contact-request-status")).toHaveText(/aunt.bsky.social/);
+  await expect(dialog.getByTestId("contact-request-status")).toHaveText(/Contact request sent/);
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  mock.conversations = [
+    { id: "contact:did:plc:aunt", kind: "contact", name: "aunt.bsky.social", did: "did:plc:aunt" },
+  ];
+  mock.contactRequests = [directRequest()];
+  mock.notices = [
+    {
+      id: "contact-accepted:did:plc:aunt",
+      kind: "contact-accepted",
+      title: "aunt.bsky.social",
+      preview: "aunt.bsky.social accepted your contact request. You are now contacts.",
+      createdAt: "2026-12-28T13:00:00.000Z",
+    },
+  ];
+  await expect(
+    page.getByTestId("chat-list").getByRole("button", { name: /aunt.bsky.social/ }),
+  ).toBeVisible({ timeout: 10000 });
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  const requests = page.getByTestId("contact-request-notifications");
+  await requests.getByRole("button", { name: "Decline" }).click();
+  await expect(requests.getByRole("button", { name: /Declining/ })).toBeDisabled();
+  await expect(requests).toHaveCount(0);
+  expect(answers).toEqual([{ did: COUSIN, accept: false, decline: true }]);
 });

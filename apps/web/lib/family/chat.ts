@@ -1,6 +1,7 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { authorName } from "./authors";
 import { ensureContactChat } from "./contacts";
+import { listDirectMessages, sendDirectMessage, type DirectChat } from "./direct-contacts";
 import {
   createMemberSpaceRecord,
   ensureGroupSpaces,
@@ -13,6 +14,7 @@ import {
   GRAIN_CHAT_MESSAGE_COLLECTION,
   MESSENGER_MESSAGE_COLLECTION,
   contactChatId,
+  contactChatPeer,
   groupChatId,
   isContactChatDescription,
   parseChatId,
@@ -50,6 +52,11 @@ async function loadGroupThread(
   if (!group) {
     return { messages: [], blockers: ["You are not a member of that group."] };
   }
+  const peer = contactChatPeer(group.description, session.did);
+  if (peer) return loadContactThread(session, contactChatId(peer), peer);
+  if (isContactChatDescription(group.description)) {
+    return { messages: [], blockers: ["This contact chat is no longer open."] };
+  }
   return loadReadyGroupThread(session, chatId, group);
 }
 
@@ -57,21 +64,18 @@ async function loadReadyGroupThread(
   session: MemberSession,
   chatId: string,
   group: FamilyGroup,
-  extraBlockers: string[] = [],
 ): Promise<ThreadResponse> {
   const ensured = await ensureGroupSpaces(session, group);
   const ready = ensured.group;
   if (!ready.messengerSpace) {
     return {
       messages: [],
-      blockers: [
-        ...extraBlockers,
-        ...(ensured.blockers.length > 0
+      blockers:
+        ensured.blockers.length > 0
           ? ensured.blockers
           : [
               `${ready.name} has no messenger Space. Creating it needs a group role with space.create.`,
-            ]),
-      ],
+            ],
     };
   }
 
@@ -96,7 +100,6 @@ async function loadReadyGroupThread(
     return {
       messages: [],
       blockers: [
-        ...extraBlockers,
         ...ensured.blockers,
         error instanceof Error
           ? `Could not read messages in ${ready.name}: ${error.message}`
@@ -128,7 +131,42 @@ async function loadReadyGroupThread(
       createdAt,
     });
   }
-  return { messages, blockers: [...extraBlockers, ...ensured.blockers] };
+  return { messages, blockers: ensured.blockers };
+}
+
+async function loadDirectThread(
+  session: MemberSession,
+  chatId: string,
+  chat: DirectChat,
+): Promise<ThreadResponse> {
+  const authors = new Map<string, string>([[session.did, session.handle]]);
+  try {
+    const records = await listDirectMessages(session, chat);
+    const messages: ChatMessage[] = [];
+    for (const record of records) {
+      const createdAt = String(record.value.createdAt);
+      messages.push({
+        id: record.uri,
+        chatId,
+        author: await authorName(record.repo, authors),
+        authorDid: record.repo,
+        text: messageText(record.value),
+        when: formatWhen(createdAt),
+        mine: record.repo === session.did,
+        createdAt,
+      });
+    }
+    return { messages, blockers: [] };
+  } catch (error) {
+    return {
+      messages: [],
+      blockers: [
+        error instanceof Error
+          ? `Could not read messages in this contact chat: ${error.message}`
+          : "Could not read messages in this contact chat.",
+      ],
+    };
+  }
 }
 
 async function loadContactThread(
@@ -137,10 +175,8 @@ async function loadContactThread(
   did: string,
 ): Promise<ThreadResponse> {
   const contact = await ensureContactChat(session, did);
-  if (!contact.group) {
-    return { messages: [], blockers: contact.blockers };
-  }
-  return loadReadyGroupThread(session, chatId, contact.group, contact.blockers);
+  if (contact.direct) return loadDirectThread(session, chatId, contact.direct);
+  return { messages: [], blockers: contact.blockers };
 }
 
 export async function loadThread(
@@ -161,16 +197,11 @@ async function sendGroupMessage(
   session: MemberSession,
   group: FamilyGroup,
   text: string,
-  extraBlockers: string[] = [],
 ): Promise<{ uri: string; cid: string }> {
   const ensured = await ensureGroupSpaces(session, group);
   const ready = ensured.group;
   if (!ready.messengerSpace) {
-    throw new Error(
-      extraBlockers[0] ||
-        ensured.blockers[0] ||
-        "This group has no messenger Space.",
-    );
+    throw new Error(ensured.blockers[0] || "This group has no messenger Space.");
   }
   return createMemberSpaceRecord(
     session,
@@ -192,16 +223,21 @@ export async function sendChatMessage(
     const groups = await loadMembershipGroups(session);
     const group = groups.find((item) => item.did === parsed.did);
     if (!group) throw new Error("You are not a member of that group.");
+    const peer = contactChatPeer(group.description, session.did);
+    if (peer) {
+      const contact = await ensureContactChat(session, peer);
+      if (contact.direct) return sendDirectMessage(session, contact.direct, text);
+      throw new Error(contact.blockers[0] || "Could not open this contact chat.");
+    }
+    if (isContactChatDescription(group.description)) {
+      throw new Error("This contact chat is no longer open.");
+    }
     return sendGroupMessage(session, group, text);
   }
 
   const contact = await ensureContactChat(session, parsed.did);
-  if (!contact.group) {
-    throw new Error(
-      contact.blockers[0] || "Could not open a messenger Space for this contact.",
-    );
-  }
-  return sendGroupMessage(session, contact.group, text, contact.blockers);
+  if (contact.direct) return sendDirectMessage(session, contact.direct, text);
+  throw new Error(contact.blockers[0] || "Could not open this contact chat.");
 }
 
 export async function listFamilyMembersAsContacts(

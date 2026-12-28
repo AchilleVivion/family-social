@@ -299,8 +299,15 @@ export function AppShell() {
     const data = await readJson<NotificationsResponse>(
       await fetch("/api/family/notifications", { cache: "no-store" }),
     );
+    const newlyAccepted = (data.notices ?? []).some(
+      (item) =>
+        item.kind === "contact-accepted" &&
+        noticesPrimedRef.current &&
+        !seenNoticesRef.current[item.id],
+    );
     applyNotices(data.notices);
     setNotificationsLoading(false);
+    if (newlyAccepted) void refreshBootstrap().catch(() => undefined);
     setBootstrap((current) =>
       current
         ? {
@@ -829,7 +836,7 @@ export function AppShell() {
           }}
           onOptimisticAccept={(groupDid) => {
             const request = bootstrap?.contactRequests.find(
-              (item) => item.groupDid === groupDid,
+              (item) => contactRequestKey(item) === groupDid,
             );
             if (!request?.did) return;
             setBootstrap((current) => {
@@ -1152,21 +1159,24 @@ function CreateGroupModal({
 
   async function requestContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const handle = contactHandle;
     setContactPending(true);
     setError(null);
-    setContactStatus(null);
+    setContactStatus(t("requestSendingTo", { name: handle.trim() }));
+    setContactHandle("");
     try {
       await readJson(
         await fetch("/api/family/contacts", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ handle: contactHandle }),
+          body: JSON.stringify({ handle }),
         }),
       );
       setContactStatus(t("requestSent"));
-      setContactHandle("");
-      await onCreated();
+      void onCreated().catch(() => undefined);
     } catch (requestError) {
+      setContactStatus(null);
+      setContactHandle(handle);
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -1236,7 +1246,11 @@ function CreateGroupModal({
               placeholder="name.bsky.social"
             />
           </label>
-          {contactStatus ? <p className="muted">{contactStatus}</p> : null}
+          {contactStatus ? (
+            <p className="muted" role="status" data-testid="contact-request-status">
+              {contactStatus}
+            </p>
+          ) : null}
           <button type="submit" disabled={contactPending || !contactHandle.trim()}>
             {contactPending ? t("requesting") : t("sendRequest")}
           </button>
@@ -1854,13 +1868,19 @@ function PhoneTabs({
   );
 }
 
+function contactRequestKey(request: ContactRequest): string {
+  return request.space && request.did ? request.did : request.groupDid;
+}
+
 function AcceptInviteButton({
   groupDid,
+  contactDid,
   onAcceptedInvite,
   onOptimisticAccept,
   onRestoreLists,
 }: Readonly<{
   groupDid: string;
+  contactDid?: string;
   onAcceptedInvite: () => Promise<void>;
   onOptimisticAccept: (groupDid: string) => void;
   onRestoreLists: () => void;
@@ -1875,11 +1895,11 @@ function AcceptInviteButton({
     if (kind === "accept") onOptimisticAccept(groupDid);
     try {
       await readJson(
-        await fetch("/api/family/invite", {
-          method: "POST",
+        await fetch(contactDid ? "/api/family/contacts" : "/api/family/invite", {
+          method: contactDid ? "PATCH" : "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            group: groupDid,
+            ...(contactDid ? { did: contactDid } : { group: groupDid }),
             accept: kind === "accept",
             decline: kind === "decline",
           }),
@@ -2025,10 +2045,11 @@ function CenterContent({
       {contactRequests.length > 0 ? (
         <ul className="settings-list" data-testid="contact-request-notifications">
           {contactRequests.map((request) => (
-            <li key={request.groupDid}>
+            <li key={contactRequestKey(request)}>
               <span>{t("contactRequestFrom", { name: request.name })}</span>
               <AcceptInviteButton
-                groupDid={request.groupDid}
+                groupDid={contactRequestKey(request)}
+                contactDid={request.space ? request.did : undefined}
                 onAcceptedInvite={onAcceptedInvite}
                 onOptimisticAccept={onOptimisticAccept}
                 onRestoreLists={onRestoreLists}

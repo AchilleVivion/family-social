@@ -1,5 +1,8 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { authorName } from "./authors";
+import { listOpenDirectChats } from "./contacts";
+import { latestDirectMessage } from "./direct-contacts";
+import { isSpaceMissing } from "./space-access";
 import { listSpaceRecords, loadMembershipGroups } from "./groups";
 import {
   GRAIN_CHAT_MESSAGE_COLLECTION,
@@ -50,9 +53,47 @@ export async function loadMessengerInbox(
   const items: InboxItem[] = [];
   const blockers: string[] = [];
 
+  const directChats = await listOpenDirectChats(session);
+  const directIds = new Set(directChats.map((chat) => contactChatId(chat.peerDid)));
+  const directItems = await Promise.all(
+    directChats.map(async (chat): Promise<InboxItem | null> => {
+      try {
+        const latest = await latestDirectMessage(session, chat);
+        if (!latest) return null;
+        const name = await authorName(chat.peerDid, authors);
+        return {
+          chatId: contactChatId(chat.peerDid),
+          conversationName: name,
+          messageId: latest.uri,
+          author: latest.repo === session.did ? session.handle : name,
+          preview: previewText(recordText(latest.value)),
+          createdAt: recordCreatedAt({ createdAt: "", value: latest.value }),
+          mine: latest.repo === session.did,
+        };
+      } catch (error) {
+        if (!isSpaceMissing(error)) {
+          blockers.push(
+            error instanceof Error
+              ? `Could not watch a contact chat: ${error.message}`
+              : "Could not watch a contact chat.",
+          );
+        }
+        return null;
+      }
+    }),
+  );
+  for (const item of directItems) if (item) items.push(item);
+
   for (const group of groups) {
     const chatId = chatIdForGroup(group, session.did);
-    if (!chatId || !group.messengerSpace) continue;
+    if (
+      !chatId ||
+      !group.messengerSpace ||
+      directIds.has(chatId) ||
+      chatId.startsWith("contact:")
+    ) {
+      continue;
+    }
     try {
       const records = [
         ...(await listSpaceRecords(

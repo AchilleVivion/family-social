@@ -70,7 +70,10 @@ export async function pdsJson<T>(
       (data as { message?: string; error?: string }).message ||
       (data as { error?: string }).error ||
       `PDS request failed (${response.status})`;
-    throw new Error(message);
+    throw Object.assign(new Error(message), {
+      code: (data as { error?: string }).error,
+      status: response.status,
+    });
   }
   return data;
 }

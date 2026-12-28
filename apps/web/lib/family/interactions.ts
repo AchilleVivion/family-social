@@ -25,8 +25,13 @@ import {
   MOMENTS_REACTION_COLLECTION,
   isContactChatDescription,
 } from "./lexicons";
-import { inviterFromContactInvite, requestPendingContact } from "./contacts";
+import {
+  CONTACT_INVITE_PREFIX,
+  inviterFromContactInvite,
+  requestPendingContact,
+} from "./contacts";
 import { saveContactRelation } from "./contact-state";
+import { listIncomingContactRequests } from "./direct-contacts";
 import type { ContactRequest, FamilyInvite, GroupMember } from "./types";
 
 const FAMILY_INVITE_MESSAGE = "FamilySocial group invite";
@@ -175,8 +180,20 @@ export async function listPendingInvites(
 export async function listContactRequests(
   session: MemberSession,
 ): Promise<ContactRequest[]> {
-  const invites = await listActorInvites(session);
-  return invites
+  const [invites, incoming] = await Promise.all([
+    listActorInvites(session),
+    listIncomingContactRequests(session),
+  ]);
+  const direct: ContactRequest[] = incoming.map((request) => ({
+    groupDid: "",
+    did: request.did,
+    space: request.space,
+    handle: request.handle,
+    name: request.handle,
+    message: `${CONTACT_INVITE_PREFIX}${request.handle}`,
+    createdAt: request.createdAt,
+  }));
+  const legacy = invites
     .filter((invite) => {
       const label = invite.handle.split(".")[0] ?? "";
       return label.startsWith("dm-");
@@ -188,6 +205,7 @@ export async function listContactRequests(
       message: invite.message,
       createdAt: invite.createdAt,
     }));
+  return [...direct, ...legacy];
 }
 
 export async function requestContactByHandle(
@@ -198,14 +216,7 @@ export async function requestContactByHandle(
   if (inviteeDid === session.did) {
     throw new Error("You cannot add yourself as a contact.");
   }
-  const result = await requestPendingContact(session, inviteeDid);
-  if (!result.pending && result.blockers.length > 0 && !result.did) {
-    throw new Error(result.blockers[0]);
-  }
-  if (result.pending && result.blockers.some((item) => /founder|Could not/.test(item))) {
-    throw new Error(result.blockers[0]);
-  }
-  return result;
+  return requestPendingContact(session, inviteeDid);
 }
 
 export async function acceptGroupInvite(

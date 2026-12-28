@@ -23,6 +23,8 @@ vi.mock("@/lib/atproto/identity", () => ({
   resolveDidForHandle: vi.fn(),
 }));
 
+vi.mock("./direct-contacts", () => ({ listIncomingContactRequests: vi.fn(async () => []) }));
+
 vi.mock("@/lib/atproto/session", () => ({
   pdsJson: vi.fn(),
   getServiceAuthToken: vi.fn().mockResolvedValue("svc"),
@@ -30,6 +32,7 @@ vi.mock("@/lib/atproto/session", () => ({
 
 import { resolveDidForHandle } from "@/lib/atproto/identity";
 import { pdsJson } from "@/lib/atproto/session";
+import { listIncomingContactRequests } from "./direct-contacts";
 import { groupSpaceProcedure, hostProcedure, hostQuery, resolveHostHandle } from "./host";
 import {
   acceptGroupInvite,
@@ -255,6 +258,7 @@ describe("moment interactions", () => {
   });
 
   it("lists contact-chat invites separately", async () => {
+    vi.mocked(listIncomingContactRequests).mockResolvedValue([]);
     await expect(listContactRequests(session())).resolves.toEqual([
       expect.objectContaining({ groupDid: "did:plc:contact" }),
     ]);

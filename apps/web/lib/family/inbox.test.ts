@@ -174,9 +174,7 @@ describe("messenger inbox", () => {
     });
 
     const inbox = await loadMessengerInbox(session());
-    expect(inbox.items.map((item) => item.chatId).sort()).toEqual(
-      [`contact:did:plc:priya`, `group:${FAMILY}`].sort(),
-    );
+    expect(inbox.items.map((item) => item.chatId)).toEqual([`group:${FAMILY}`]);
     expect(inbox.items.some((item) => item.preview.includes("dessert"))).toBe(true);
     expect(hostQuery).not.toHaveBeenCalledWith(
       expect.anything(),

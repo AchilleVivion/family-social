@@ -13,10 +13,16 @@ vi.mock("@/lib/family/contacts", () => ({
   removeContactForBoth: vi.fn(),
 }));
 
+vi.mock("@/lib/family/direct-contacts", () => ({
+  acceptDirectRequest: vi.fn(),
+  declineDirectRequest: vi.fn(),
+}));
+
+import { acceptDirectRequest, declineDirectRequest } from "@/lib/family/direct-contacts";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { removeContactForBoth } from "@/lib/family/contacts";
 import { requestContactByHandle } from "@/lib/family/interactions";
-import { DELETE, POST } from "./route";
+import { DELETE, PATCH, POST } from "./route";
 
 describe("POST /api/family/contacts", () => {
   beforeEach(() => {
@@ -96,5 +102,34 @@ describe("DELETE /api/family/contacts", () => {
       }),
     );
     expect(response.status).toBe(500);
+  });
+});
+
+describe("PATCH /api/family/contacts", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requireMemberSession).mockResolvedValue({ did: "did:plc:me" } as never);
+  });
+  const patch = (body: unknown) =>
+    PATCH(
+      new Request("http://127.0.0.1:3000/api/family/contacts", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  it("accepts or declines a contact request", async () => {
+    expect((await patch({ did: "did:plc:them", accept: true })).status).toBe(200);
+    expect(acceptDirectRequest).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
+    expect((await patch({ did: "did:plc:them", decline: true })).status).toBe(200);
+    expect(declineDirectRequest).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
+  });
+
+  it("rejects an incomplete answer and reports failures", async () => {
+    expect((await patch({ did: "did:plc:them" })).status).toBe(400);
+    expect((await patch({ accept: true })).status).toBe(400);
+    vi.mocked(acceptDirectRequest).mockRejectedValue(new Error("gone"));
+    expect((await patch({ did: "did:plc:them", accept: true })).status).toBe(500);
   });
 });

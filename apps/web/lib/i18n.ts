@@ -58,6 +58,7 @@ const table = {
   blueskyHandle: ["Bluesky handle", "Identifiant Bluesky"],
   sendRequest: ["Send request", "Envoyer la demande"],
   requesting: ["Sending…", "Envoi…"],
+  requestSendingTo: ["Sending a contact request to {name}…", "Envoi d'une demande de contact à {name}…"],
   requestSent: ["Contact request sent. They become a contact after they accept.", "Demande de contact envoyée. Vous serez contacts après leur acceptation."],
   couldNotRequestContact: ["Could not send that contact request.", "Impossible d'envoyer cette demande de contact."],
   conversationSettings: ["Conversation settings", "Réglages de la discussion"],
