@@ -6,7 +6,7 @@ const PHOTO =
 const TALL_PHOTO =
   "data:image/svg+xml," +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2400"><rect width="1200" height="2400" fill="#3366cc"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="2400"><rect width="900" height="2400" fill="#3366cc"/><rect width="900" height="160" fill="#f4d35e"/><rect y="2240" width="900" height="160" fill="#ee6c4d"/></svg>',
   );
 const WIDE_PHOTO =
   "data:image/svg+xml," +
@@ -591,6 +591,45 @@ async function expectFitsViewport(page: Page, selector: string) {
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
+async function expectWholePhotoVisible(page: Page) {
+  const image = page.locator(".lightbox-photo-img");
+  await expect(image).toBeVisible();
+  await expectFitsViewport(page, ".lightbox-photo-img");
+  const ratio = await image.evaluate((node) => {
+    const img = node as HTMLImageElement;
+    const box = img.getBoundingClientRect();
+    return {
+      shown: box.width / box.height,
+      natural: img.naturalWidth / img.naturalHeight,
+    };
+  });
+  expect(ratio.shown).toBeGreaterThan(ratio.natural - 0.02);
+  expect(ratio.shown).toBeLessThan(ratio.natural + 0.02);
+}
+
+async function expectModalFits(page: Page, selector: string) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("viewport missing");
+  const modal = page.locator(selector);
+  await expect(modal).toBeVisible();
+  const box = await modal.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  const overflow = await modal.evaluate((node) => ({
+    scrollWidth: node.scrollWidth,
+    clientWidth: node.clientWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
+  if (viewport.width <= 899) {
+    const tabs = await page.locator(".phone-tabs").boundingBox();
+    if (tabs) expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1);
+  }
+}
+
 async function dispatchPointer(
   page: Page,
   testId: string,
@@ -624,6 +663,7 @@ test("phone photos fit the screen and the viewer supports pinch and drag", async
 
   await page.getByRole("button", { name: /Comment/ }).click();
   await expect(page.getByTestId("moment-modal")).toBeVisible();
+  await expectModalFits(page, "[data-testid='moment-modal']");
   await expectFitsViewport(page, "[data-testid='moment-modal'] .moment-photo-img");
   await expect(page.getByTestId("comment-list")).toBeVisible();
   await page.getByTestId("moment-modal").getByRole("button", { name: "Close" }).click();
@@ -637,6 +677,7 @@ test("phone photos fit the screen and the viewer supports pinch and drag", async
     ),
   });
   await expect(page.getByTestId("photo-preview")).toBeVisible();
+  await expectModalFits(page, "dialog.modal-card");
   await expectFitsViewport(page, ".share-preview");
   await page.getByRole("dialog", { name: "Share a moment" }).getByRole("button", { name: "Close" }).click();
 
@@ -651,8 +692,7 @@ test("phone photos fit the screen and the viewer supports pinch and drag", async
   await page.getByRole("button", { name: "Moments", exact: true }).click();
   await page.getByTestId("moment-card").locator(".moment-photo-button").click();
   await expect(page.getByTestId("photo-lightbox")).toBeVisible();
-  await expect(page.locator(".lightbox-photo-img")).toBeVisible();
-  await expectFitsViewport(page, ".lightbox-photo-img");
+  await expectWholePhotoVisible(page);
 
   const stageButton = page.getByTestId("photo-lightbox-stage");
   await stageButton.click();
@@ -702,5 +742,26 @@ test("phone photos fit the screen and the viewer supports pinch and drag", async
   });
   await expect.poll(async () => Number(await photo.getAttribute("data-offset-y"))).not.toBe(0);
 
+  await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
+});
+
+test("short desktop keeps a vertical photo and tall modals inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await mockSignedIn(page, { photoUrl: TALL_PHOTO });
+  await page.goto("/");
+  await page.getByRole("complementary", { name: "Menu and groups" }).getByRole("button", { name: /The Family/ }).click();
+  await expect(page.getByText("Sunday roast is on.")).toBeVisible();
+
+  await page.getByRole("button", { name: "2 members", exact: true }).click();
+  await expectModalFits(page, "dialog.modal-card");
+  await page.getByRole("dialog", { name: "The Family members" }).getByRole("button", { name: "Close" }).click();
+
+  await page.getByTestId("moment-card").locator(".moment-open").click();
+  await expectModalFits(page, "[data-testid='moment-modal']");
+  await page.getByTestId("moment-modal").getByRole("button", { name: "Close" }).click();
+
+  await page.getByTestId("moment-card").locator(".moment-photo-button").click();
+  await expect(page.getByTestId("photo-lightbox")).toBeVisible();
+  await expectWholePhotoVisible(page);
   await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
 });

@@ -1092,10 +1092,13 @@ img {
 }
 
 .modal-card {
-  width: min(32rem, calc(100% - 2rem));
-  max-width: calc(100vw - 2rem);
-  max-height: min(90dvh, 44rem);
-  overflow: auto;
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem - var(--safe-left) - var(--safe-right)));
+  max-width: calc(100vw - 2rem - var(--safe-left) - var(--safe-right));
+  max-height: min(44rem, calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   color: var(--ink);
   border-radius: 1rem;
@@ -1106,6 +1109,19 @@ img {
 .modal-card[open] {
   display: grid;
   gap: 0.75rem;
+}
+
+.modal-card > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 899px) {
+  .modal-card {
+    max-height: calc(100dvh - 5.75rem - var(--safe-top) - var(--safe-bottom));
+    margin-top: max(0.75rem, var(--safe-top));
+    margin-bottom: calc(4.75rem + var(--safe-bottom));
+  }
 }
 
 .modal-card::backdrop {
@@ -1287,6 +1303,8 @@ img {
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1303,20 +1321,20 @@ button.lightbox-stage:active:not(:disabled) {
 
 .lightbox-photo,
 .lightbox-stage .photo-frame {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
+  min-width: 0;
+  min-height: 0;
   transform-origin: center center;
 }
 
 .lightbox-stage .photo-frame {
-  min-height: 0;
-  width: auto;
-  max-width: 100%;
-  max-height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: visible;
+  overflow: hidden;
   background: transparent;
 }
 
@@ -1331,8 +1349,8 @@ button.lightbox-stage:active:not(:disabled) {
   display: block;
   width: auto;
   height: auto;
-  max-width: min(100%, calc(100vw - 2rem));
-  max-height: min(100%, calc(100dvh - 6.5rem));
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
   user-select: none;
 }
