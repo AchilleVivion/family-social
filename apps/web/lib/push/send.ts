@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import webpush from "web-push";
 import { getVapidConfig } from "./config";
 import { listPushSubscriptionsForDid, type BrowserPushSubscription } from "./subscription";
@@ -10,7 +11,9 @@ export type PushPayload = {
 
 let vapidReady = false;
 
-function ensureVapid(): boolean {
+async function ensureVapid(): Promise<boolean> {
+  // Next.js 16 can inline process.env at build time unless the request is awaited.
+  await connection();
   const config = getVapidConfig();
   if (!config) return false;
   if (!vapidReady) {
@@ -37,12 +40,13 @@ async function sendOne(subscription: BrowserPushSubscription, payload: PushPaylo
       body: payload.body,
       url: payload.url || "/",
     }),
+    { TTL: 60 * 60, urgency: "high" },
   );
 }
 
 /** Sends a phone notification to every stored device. Failures stay local to that device. */
 export async function sendPushToDid(did: string, payload: PushPayload): Promise<void> {
-  if (!ensureVapid()) return;
+  if (!(await ensureVapid())) return;
   const subscriptions = await listPushSubscriptionsForDid(did);
   await Promise.allSettled(subscriptions.map((subscription) => sendOne(subscription, payload)));
 }

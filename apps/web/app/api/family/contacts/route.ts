@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
 import { requestContactByHandle } from "@/lib/family/interactions";
-import { notifyContactRequest, notifyQuietly } from "@/lib/push/notify";
+import { notifyContactAccepted, notifyContactRequest, notifyQuietly } from "@/lib/push/notify";
 import { removeContactForBoth } from "@/lib/family/contacts";
 import { acceptDirectRequest, declineDirectRequest } from "@/lib/family/direct-contacts";
 
@@ -15,7 +15,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Enter a Bluesky handle." }, { status: 400 });
     }
     const result = await requestContactByHandle(session, handle);
-    await notifyQuietly(() => notifyContactRequest(session, result.did));
+    if (result.pending) {
+      await notifyQuietly(() => notifyContactRequest(session, result.did));
+    }
     return NextResponse.json(result);
   } catch (error) {
     return familyErrorResponse(error);
@@ -30,8 +32,10 @@ export async function PATCH(request: Request) {
     if (!did.startsWith("did:") || Boolean(body.accept) === Boolean(body.decline)) {
       return NextResponse.json({ error: "Choose a contact request." }, { status: 400 });
     }
-    if (body.accept) await acceptDirectRequest(session, did);
-    else await declineDirectRequest(session, did);
+    if (body.accept) {
+      await acceptDirectRequest(session, did);
+      await notifyQuietly(() => notifyContactAccepted(session, did));
+    } else await declineDirectRequest(session, did);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return familyErrorResponse(error);

@@ -2,7 +2,7 @@ import type { MemberSession } from "@/lib/atproto/session";
 import { loadFeed } from "./feed";
 import { HOME_VIEW_ID } from "./lexicons";
 import { listAcceptedContactNotices } from "./contact-state";
-import { syncAcceptedContactNotices } from "./contacts";
+import { syncAcceptedContactNotices, syncSharedGroupContacts } from "./contacts";
 import { listContactRequests, listPendingInvites } from "./interactions";
 import type { NoticeItem, NotificationsResponse } from "./types";
 
@@ -18,6 +18,11 @@ export async function loadNotifications(
     blockers.push(
       error instanceof Error ? error.message : "Could not read group invites.",
     );
+  }
+  try {
+    await syncSharedGroupContacts(session);
+  } catch {
+    // Group membership still lists people even if the contact link is retried later.
   }
   try {
     contactRequests = await listContactRequests(session);
@@ -67,6 +72,7 @@ export async function loadNotifications(
     const feed = await loadFeed(session, HOME_VIEW_ID);
     blockers.push(...feed.blockers);
     for (const moment of feed.moments.slice(0, 12)) {
+      if (moment.authorDid === session.did) continue;
       notices.push({
         id: `moment:${moment.id}`,
         kind: "moment",

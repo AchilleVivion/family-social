@@ -158,7 +158,6 @@ export function AppShell() {
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [noticeCount, setNoticeCount] = useState(0);
   const [unreadSummary, setUnreadSummary] = useState<UnreadSummary>(emptyUnreadSummary);
-  const [unreadLoading, setUnreadLoading] = useState(true);
   const [readPending, setReadPending] = useState<string | null>(null);
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(true);
@@ -565,13 +564,11 @@ export function AppShell() {
           serverCursorsRef.current = readState.cursors;
           serverUnreadRef.current = readState.unread ?? emptyUnreadSummary();
           unreadReadyRef.current = true;
-          setUnreadLoading(false);
           publishUnread();
         } catch {
           if (cancelled) return;
           readCursorsRef.current = emptyReadCursors(new Date().toISOString());
           unreadReadyRef.current = true;
-          setUnreadLoading(false);
           publishUnread();
         }
       })
@@ -580,7 +577,6 @@ export function AppShell() {
           setLoadError(error instanceof Error ? error.message : t("loadFamilyFailed"));
           setFeedLoading(false);
           setNotificationsLoading(false);
-          setUnreadLoading(false);
         }
       });
     return () => {
@@ -638,7 +634,6 @@ export function AppShell() {
           serverCursorsRef.current = data.cursors;
           serverUnreadRef.current = data.unread ?? emptyUnreadSummary();
           unreadReadyRef.current = true;
-          setUnreadLoading(false);
           publishUnread();
         })
         .catch(() => undefined);
@@ -993,7 +988,6 @@ export function AppShell() {
           bootstrap={bootstrap}
           loadError={loadError}
           noticeCount={noticeCount}
-          unreadLoading={unreadLoading}
           readPending={readPending}
           leftScrollRef={leftScrollRef}
           onOpenMenu={openMenu}
@@ -1147,7 +1141,6 @@ export function AppShell() {
         phonePane={phonePane}
         groupsCount={unreadSummary.groups}
         messagesCount={unreadSummary.messages}
-        unreadLoading={unreadLoading}
         readPending={readPending}
         onGroups={() => setPhonePane("groups")}
         onMoments={() => {
@@ -1173,7 +1166,6 @@ function LeftPane({
   bootstrap,
   loadError,
   noticeCount,
-  unreadLoading,
   readPending,
   leftScrollRef,
   onOpenMenu,
@@ -1189,7 +1181,6 @@ function LeftPane({
   bootstrap: FamilyBootstrap | null;
   loadError: string | null;
   noticeCount: number;
-  unreadLoading: boolean;
   readPending: string | null;
   leftScrollRef: RefObject<HTMLDivElement | null>;
   onOpenMenu: (next: MenuId) => void;
@@ -1250,16 +1241,7 @@ function LeftPane({
               aria-busy={item.id === "notifications" && readPending === "notifications"}
             >
               <span>{item.label}</span>
-              {item.id === "notifications" && unreadLoading ? (
-                <span
-                  className="unread-count is-loading"
-                  data-testid="notifications-count-loading"
-                  aria-label={t("loadingUnread")}
-                >
-                  …
-                </span>
-              ) : null}
-              {item.id === "notifications" && !unreadLoading && noticeCount > 0 ? (
+              {item.id === "notifications" && noticeCount > 0 ? (
                 <span
                   className={`unread-count ${readPending === "notifications" ? "is-pending" : ""}`}
                   data-testid="notifications-count"
@@ -2073,7 +2055,6 @@ function PhoneTabs({
   phonePane,
   groupsCount,
   messagesCount,
-  unreadLoading,
   readPending,
   onGroups,
   onMoments,
@@ -2082,7 +2063,6 @@ function PhoneTabs({
   phonePane: PhonePane;
   groupsCount: number;
   messagesCount: number;
-  unreadLoading: boolean;
   readPending: string | null;
   onGroups: () => void;
   onMoments: () => void;
@@ -2116,16 +2096,7 @@ function PhoneTabs({
             onClick={tab.onClick}
           >
             {tab.label}
-            {unreadLoading && (tab.id === "groups" || tab.id === "messages") ? (
-              <span
-                className="unread-count is-loading"
-                data-testid={`${tab.id}-tab-count-loading`}
-                aria-label={t("loadingUnread")}
-              >
-                …
-              </span>
-            ) : null}
-            {!unreadLoading && tab.count > 0 ? (
+            {tab.count > 0 ? (
               <span
                 className={`unread-count ${pending ? "is-pending" : ""}`}
                 data-testid={`${tab.id}-tab-count`}

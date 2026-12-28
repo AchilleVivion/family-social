@@ -144,7 +144,7 @@ async function loadDirectThread(
     const records = await listDirectMessages(session, chat);
     const messages: ChatMessage[] = [];
     for (const record of records) {
-      const createdAt = String(record.value.createdAt);
+      const createdAt = typeof record.value.createdAt === "string" ? record.value.createdAt : "";
       messages.push({
         id: record.uri,
         chatId,

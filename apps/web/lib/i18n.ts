@@ -56,7 +56,7 @@ const table = {
   foundersHelp: ["This host starts groups for founders. Redeem an invite code if you have one.", "Cet hôte démarre des groupes pour les fondateurs. Utilisez un code d'invitation si vous en avez un."],
   couldNotCreateGroup: ["Could not create the group.", "Impossible de créer le groupe."],
   requestContact: ["Request a contact", "Demander un contact"],
-  requestContactHelp: ["Send a contact request by Bluesky handle. They accept it from Notifications.", "Envoyez une demande de contact avec un identifiant Bluesky. La personne l'accepte depuis Notifications."],
+  requestContactHelp: ["Send a contact request by Bluesky handle. People in the same group are already contacts. Someone outside the group accepts from Notifications.", "Envoyez une demande de contact avec un identifiant Bluesky. Les personnes du même groupe sont déjà contacts. Une personne hors du groupe accepte depuis Notifications."],
   blueskyHandle: ["Bluesky handle", "Identifiant Bluesky"],
   sendRequest: ["Send request", "Envoyer la demande"],
   requesting: ["Sending…", "Envoi…"],

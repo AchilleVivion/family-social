@@ -21,6 +21,7 @@ import {
   type ContactRelation,
 } from "./contact-state";
 import {
+  acceptDirectRequest,
   directChatFor,
   directChatIsOpen,
   ensureContactInbox,
@@ -48,6 +49,7 @@ const PENDING_BLOCKER =
 const INCOMING_BLOCKER =
   "This person sent you a contact request. Accept it from Notifications to chat.";
 const REMOVED_BLOCKER = "This contact was removed. Send a new contact request to chat again.";
+const GROUP_CONNECTING_BLOCKER = "Connecting this group contact. Try again in a moment.";
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -82,6 +84,7 @@ async function peerIsMember(
 
 async function sharesGroup(session: MemberSession, groups: FamilyGroup[], otherDid: string) {
   for (const group of groups) {
+    if (isContactChatDescription(group.description)) continue;
     try {
       if (await peerIsMember(session, group.did, otherDid)) return true;
     } catch {
@@ -113,16 +116,58 @@ async function relationWith(session: MemberSession, otherDid: string) {
 async function openDirectChat(
   session: MemberSession,
   relation: ContactRelation,
+  opts?: { allowPending?: boolean },
 ): Promise<ContactChatResult> {
   const current = await syncDirectRelation(session, relation);
   if (current.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
-  if (current.status === "pending") return { group: null, blockers: [PENDING_BLOCKER] };
+  if (current.status === "pending") {
+    if (!opts?.allowPending) return { group: null, blockers: [PENDING_BLOCKER] };
+    const chat = directChatFor(session.did, current);
+    try {
+      await verifyDirectChat(session, chat);
+      return { group: null, direct: chat, blockers: [] };
+    } catch {
+      return { group: null, blockers: [GROUP_CONNECTING_BLOCKER] };
+    }
+  }
   const chat = directChatFor(session.did, current);
   await verifyDirectChat(session, chat);
   if (!(await directChatIsOpen(session, current))) {
     return { group: null, blockers: [REMOVED_BLOCKER] };
   }
   return { group: null, direct: chat, blockers: [] };
+}
+
+async function incomingFrom(session: MemberSession, otherDid: string) {
+  const requests = await listIncomingContactRequests(session);
+  return requests.find((request) => request.did === otherDid) ?? null;
+}
+
+async function removedBetween(
+  session: MemberSession,
+  otherDid: string,
+  mine?: ContactRelation | null,
+): Promise<boolean> {
+  if (mine?.status === "removed") return true;
+  return peerRemoved(session, otherDid, mine ?? undefined);
+}
+
+async function linkSharedGroupContact(
+  session: MemberSession,
+  otherDid: string,
+): Promise<ContactRelation | null> {
+  const mine = (await relationWith(session, otherDid)) ?? null;
+  if (await removedBetween(session, otherDid, mine)) return mine;
+  const incoming = await incomingFrom(session, otherDid);
+  if (incoming) {
+    await acceptDirectRequest(session, otherDid);
+    return (await relationWith(session, otherDid)) ?? null;
+  }
+  if (mine && isDirectRelation(mine) && mine.status !== "pending") return mine;
+  if (mine && isDirectRelation(mine) && mine.status === "pending") {
+    return syncDirectRelation(session, mine);
+  }
+  return sendDirectRequest(session, otherDid, mine ?? undefined);
 }
 
 export async function ensureContactChat(
@@ -139,21 +184,44 @@ export async function ensureContactChat(
   try {
     const relation = await relationWith(session, otherDid);
     if (relation?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
+
+    const groups = await loadMembershipGroups(session);
+    const shared = await sharesGroup(session, groups, otherDid);
+    if (shared) {
+      if (await removedBetween(session, otherDid, relation)) {
+        return { group: null, blockers: [REMOVED_BLOCKER] };
+      }
+      const linked = await linkSharedGroupContact(session, otherDid);
+      if (linked && isDirectRelation(linked)) {
+        return await openDirectChat(session, linked, { allowPending: true });
+      }
+      return { group: null, blockers: [GROUP_CONNECTING_BLOCKER] };
+    }
+
     if (relation && isDirectRelation(relation)) return await openDirectChat(session, relation);
 
     // Earlier contact chats lived in a two-person group. That group proves the two
     // people knew each other, and the chat moves to a one-to-one Space instead.
-    const groups = await loadMembershipGroups(session);
+    const leftover = findContactGroup(groups, session.did, otherDid);
+    if (leftover) {
+      try {
+        if (await peerIsMember(session, leftover.did, otherDid)) {
+          if (await hasIncomingRequest(session, otherDid)) {
+            return { group: null, blockers: [INCOMING_BLOCKER] };
+          }
+          const theirs = await peerContactRelation(otherDid, session.did).catch(() => null);
+          if (theirs?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
+          await sendDirectRequest(session, otherDid, relation);
+          return { group: null, blockers: [PENDING_BLOCKER] };
+        }
+      } catch {
+        // Fall through to the invite requirement.
+      }
+    }
     if (await hasIncomingRequest(session, otherDid)) {
       return { group: null, blockers: [INCOMING_BLOCKER] };
     }
-    if (!(await sharesGroup(session, groups, otherDid))) {
-      return { group: null, blockers: ["Send a contact request to chat with this person."] };
-    }
-    const theirs = await peerContactRelation(otherDid, session.did).catch(() => null);
-    if (theirs?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
-    await sendDirectRequest(session, otherDid, relation);
-    return { group: null, blockers: [PENDING_BLOCKER] };
+    return { group: null, blockers: ["Send a contact request to chat with this person."] };
   } catch (error) {
     return {
       group: null,
@@ -178,12 +246,45 @@ export async function requestPendingContact(
     }
   }
 
+  const groups = await loadMembershipGroups(session);
+  if (await sharesGroup(session, groups, otherDid)) {
+    const opened = await ensureContactChat(session, otherDid);
+    if (opened.direct) return { did: otherDid, pending: false, blockers: [] };
+    throw new Error(opened.blockers[0] || GROUP_CONNECTING_BLOCKER);
+  }
+
   if (await hasIncomingRequest(session, otherDid)) {
     throw new Error(INCOMING_BLOCKER);
   }
 
   await sendDirectRequest(session, otherDid, relation);
   return { did: otherDid, pending: true, blockers: [PENDING_BLOCKER] };
+}
+
+/** Makes every other member of a shared family group a contact, with no invite. */
+export async function syncSharedGroupContacts(session: MemberSession): Promise<void> {
+  const groups = await loadMembershipGroups(session);
+  const peers = new Set<string>();
+  for (const group of groups) {
+    if (isContactChatDescription(group.description)) continue;
+    try {
+      const members = await listMembers(session, group.did);
+      for (const member of members) {
+        if (member.did !== session.did && member.did.startsWith("did:")) peers.add(member.did);
+      }
+    } catch {
+      // A roster that cannot be read is retried on the next load.
+    }
+  }
+  await Promise.allSettled(
+    [...peers].map(async (peerDid) => {
+      try {
+        await linkSharedGroupContact(session, peerDid);
+      } catch {
+        // One peer should not block the rest of the group.
+      }
+    }),
+  );
 }
 
 export async function redeemContactInvites(session: MemberSession): Promise<void> {
@@ -209,8 +310,14 @@ export async function hiddenContactDids(
   const hidden = new Set<string>();
   const relations = await relationMap(session);
   for (const relation of relations.values()) {
-    if (relation.status === "removed" || relation.status === "pending") {
+    if (relation.status === "removed") {
       hidden.add(relation.peerDid);
+      continue;
+    }
+    if (relation.status === "pending") {
+      if (!(await sharesGroup(session, groups, relation.peerDid))) {
+        hidden.add(relation.peerDid);
+      }
     }
   }
   const candidates = new Set(peerDids.filter((did) => did.startsWith("did:")));
@@ -290,9 +397,19 @@ export async function listContactChatConversations(
 /** Open one-to-one chats, for the message inbox. */
 export async function listOpenDirectChats(session: MemberSession): Promise<DirectChat[]> {
   const relations = await relationMap(session);
-  return [...relations.values()]
-    .filter((relation) => isDirectRelation(relation) && relation.status !== "pending")
-    .map((relation) => directChatFor(session.did, relation));
+  const groups = await loadMembershipGroups(session).catch(() => []);
+  const chats: DirectChat[] = [];
+  for (const relation of relations.values()) {
+    if (!isDirectRelation(relation)) continue;
+    if (relation.status !== "pending") {
+      chats.push(directChatFor(session.did, relation));
+      continue;
+    }
+    if (await sharesGroup(session, groups, relation.peerDid)) {
+      chats.push(directChatFor(session.did, relation));
+    }
+  }
+  return chats;
 }
 
 export async function syncAcceptedContactNotices(

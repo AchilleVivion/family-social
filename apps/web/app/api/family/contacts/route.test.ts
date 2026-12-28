@@ -12,6 +12,7 @@ vi.mock("@/lib/family/interactions", () => ({
 vi.mock("@/lib/push/notify", () => ({
   notifyQuietly: vi.fn(async (task: () => Promise<void>) => task()),
   notifyContactRequest: vi.fn(),
+  notifyContactAccepted: vi.fn(),
 }));
 vi.mock("@/lib/family/contacts", () => ({
   removeContactForBoth: vi.fn(),
@@ -26,6 +27,7 @@ import { acceptDirectRequest, declineDirectRequest } from "@/lib/family/direct-c
 import { requireMemberSession } from "@/lib/atproto/session";
 import { removeContactForBoth } from "@/lib/family/contacts";
 import { requestContactByHandle } from "@/lib/family/interactions";
+import { notifyContactAccepted, notifyContactRequest } from "@/lib/push/notify";
 import { DELETE, PATCH, POST } from "./route";
 
 describe("POST /api/family/contacts", () => {
@@ -59,6 +61,24 @@ describe("POST /api/family/contacts", () => {
       }),
     );
     expect(response.status).toBe(200);
+    expect(notifyContactRequest).toHaveBeenCalled();
+  });
+
+  it("does not push a contact request when the people already share a group", async () => {
+    vi.mocked(requestContactByHandle).mockResolvedValue({
+      did: "did:plc:them",
+      pending: false,
+      blockers: [],
+    });
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/contacts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handle: "them.bsky.social" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(notifyContactRequest).not.toHaveBeenCalled();
   });
 
   it("returns an error when the request fails", async () => {
@@ -126,6 +146,7 @@ describe("PATCH /api/family/contacts", () => {
   it("accepts or declines a contact request", async () => {
     expect((await patch({ did: "did:plc:them", accept: true })).status).toBe(200);
     expect(acceptDirectRequest).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
+    expect(notifyContactAccepted).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
     expect((await patch({ did: "did:plc:them", decline: true })).status).toBe(200);
     expect(declineDirectRequest).toHaveBeenCalledWith({ did: "did:plc:me" }, "did:plc:them");
   });

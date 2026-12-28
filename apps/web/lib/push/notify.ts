@@ -62,6 +62,19 @@ export async function notifyContactRequest(
   });
 }
 
+export async function notifyContactAccepted(
+  session: MemberSession,
+  requesterDid: string,
+): Promise<void> {
+  if (!requesterDid.startsWith("did:") || requesterDid === session.did) return;
+  const from = displayHandle(session.handle || (await authorName(session.did, new Map())));
+  await sendPushToDid(requesterDid, {
+    title: "Contact accepted",
+    body: `${from} accepted your contact request.`,
+    url: "/",
+  });
+}
+
 export async function notifyMomentComment(
   session: MemberSession,
   groupDid: string,

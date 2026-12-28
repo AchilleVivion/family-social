@@ -181,6 +181,21 @@ describe("loadReadState", () => {
     expect(data.blockers).toEqual([]);
   });
 
+  it("ignores a contact timestamp that is not a string", async () => {
+    vi.mocked(listDirectMessages).mockResolvedValue([
+      {
+        uri: "at://c-bad",
+        repo: "did:plc:priya",
+        collection: "social.familysocial.contact.message",
+        rkey: "bad",
+        cid: "cid",
+        value: { text: "Picnic", createdAt: { iso: "2026-12-28T11:06:00.000Z" } },
+      },
+    ]);
+    const data = await loadReadState(session);
+    expect(data.unread.chats["contact:did:plc:priya"]).toBeUndefined();
+  });
+
   it("saves notification and chat opens", async () => {
     vi.mocked(markNotificationsRead).mockResolvedValue({
       ...cursors,

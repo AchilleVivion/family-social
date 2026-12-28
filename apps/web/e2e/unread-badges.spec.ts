@@ -200,10 +200,15 @@ async function mockSignedIn(page: Page): Promise<{ badges: BadgeMock; read: Read
 
 test("phone Messages and Groups badges follow last-opened times", async ({ page }) => {
   const { badges, read } = await mockSignedIn(page);
+  read.delayMs = 1200;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
   await expect(page.getByRole("navigation", { name: "Phone sections" })).toBeVisible();
+  await expect(page.getByTestId("messages-tab-count-loading")).toHaveCount(0);
+  await expect(page.getByTestId("groups-tab-count-loading")).toHaveCount(0);
+  await expect(page.getByTestId("notifications-count-loading")).toHaveCount(0);
+  await expect(page.getByText("…", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("messages-tab-count")).toHaveCount(0);
   await expect(page.getByTestId("groups-tab-count")).toHaveCount(0);
 

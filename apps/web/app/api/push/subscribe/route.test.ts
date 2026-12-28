@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/server", async () => {
+  const actual = await vi.importActual<typeof import("next/server")>("next/server");
+  return { ...actual, connection: vi.fn(async () => undefined) };
+});
 vi.mock("@/lib/atproto/session", async () => {
   const actual = await vi.importActual<typeof import("@/lib/atproto/session")>(
     "@/lib/atproto/session",
