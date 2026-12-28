@@ -7,14 +7,22 @@ COMPOSE_DIR=/opt/group-host
 DATA_DIR=/var/lib/group-host
 IMAGE_TAG=group-host:current
 UPSTREAM_IMAGE="${1:?usage: vps-deploy.sh ghcr.io/bluesky-social/group-host:<version>}"
+# Drop CR/LF so docker pull gets a single reference. A CRLF Dockerfile pin
+# otherwise leaves a trailing carriage return on the image name.
+UPSTREAM_IMAGE=$(printf '%s' "$UPSTREAM_IMAGE" | tr -d '\r\n')
 
 case "$UPSTREAM_IMAGE" in
-  ghcr.io/bluesky-social/group-host:*) ;;
+  ghcr.io/bluesky-social/group-host:[A-Za-z0-9._-]*) ;;
   *)
     echo "unexpected image: ${UPSTREAM_IMAGE}" >&2
     exit 1
     ;;
 esac
+# Reject leftover whitespace or other characters docker would refuse.
+if ! printf '%s\n' "$UPSTREAM_IMAGE" | grep -Eq '^ghcr\.io/bluesky-social/group-host:[A-Za-z0-9._-]+$'; then
+  echo "unexpected image: ${UPSTREAM_IMAGE}" >&2
+  exit 1
+fi
 
 if [ ! -f "$COMPOSE_DIR/.env" ]; then
   echo "missing ${COMPOSE_DIR}/.env" >&2

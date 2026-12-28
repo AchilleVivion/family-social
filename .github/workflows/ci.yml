@@ -282,13 +282,13 @@ jobs:
       - name: Pin group-host image from Dockerfile
         id: image
         run: |
-          IMAGE=$(awk '/^FROM ghcr.io\/bluesky-social\/group-host:/{print $2; exit}' deploy/group-host/Dockerfile)
-          if [ -z "$IMAGE" ]; then
+          IMAGE=$(awk '/^FROM ghcr.io\/bluesky-social\/group-host:/{print $2; exit}' deploy/group-host/Dockerfile | tr -d '\r')
+          if [ -z "$IMAGE" ] || ! printf '%s\n' "$IMAGE" | grep -Eq '^ghcr\.io/bluesky-social/group-host:[A-Za-z0-9._-]+$'; then
             echo "deploy/group-host/Dockerfile must pin ghcr.io/bluesky-social/group-host:<version>"
             exit 1
           fi
           test -f deploy/group-host/vps-deploy.sh
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          printf 'image=%s\n' "$IMAGE" >> "$GITHUB_OUTPUT"
           echo "Deploying ${IMAGE} as group-host:current"
       - name: Require VPS deploy secrets
         env:
@@ -340,4 +340,10 @@ jobs:
           )
           scp "${SSH_OPTS[@]}" deploy/group-host/vps-deploy.sh "${VPS_USER}@${VPS_HOST}:/tmp/group-host-vps-deploy.sh"
           # Image name is not a secret. Host, user, and key stay in the environment.
+          # Strip CR/LF from the job output so the remote docker pull sees one reference.
+          GROUP_HOST_IMAGE=$(printf '%s' "$GROUP_HOST_IMAGE" | tr -d '\r\n')
+          if ! printf '%s\n' "$GROUP_HOST_IMAGE" | grep -Eq '^ghcr\.io/bluesky-social/group-host:[A-Za-z0-9._-]+$'; then
+            echo "GROUP_HOST_IMAGE must be ghcr.io/bluesky-social/group-host:<version>"
+            exit 1
+          fi
           ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" "chmod 700 /tmp/group-host-vps-deploy.sh && /tmp/group-host-vps-deploy.sh $(printf '%q' "$GROUP_HOST_IMAGE"); status=\$?; rm -f /tmp/group-host-vps-deploy.sh; exit \$status"
