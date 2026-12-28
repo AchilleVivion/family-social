@@ -1,5 +1,6 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { pdsJson } from "@/lib/atproto/session";
+import { GROUP_ICON_MAX_BYTES } from "@/lib/photo-upload";
 import {
   HostError,
   hostProcedure,
@@ -710,7 +711,7 @@ export async function updateGroupAbout(
   if (!displayName) throw new Error("Enter a conversation name.");
   let avatar: unknown = undefined;
   if (input.avatar) {
-    if (input.avatar.bytes.length > 2_000_000) {
+    if (input.avatar.bytes.length > GROUP_ICON_MAX_BYTES) {
       throw new Error("Group icons must be 2 MB or smaller.");
     }
     avatar = await groupUploadBlob(

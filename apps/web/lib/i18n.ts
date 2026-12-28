@@ -66,6 +66,15 @@ const table = {
   conversationName: ["Conversation name", "Nom de la discussion"],
   saveConversation: ["Save", "Enregistrer"],
   saving: ["Saving…", "Enregistrement…"],
+  preparingPhoto: ["Preparing photo…", "Préparation de la photo…"],
+  photoStillTooLarge: [
+    "This photo is still larger than {limit} after compression. Choose a smaller photo.",
+    "Cette photo dépasse encore {limit} après compression. Choisissez une photo plus petite.",
+  ],
+  couldNotPreparePhoto: [
+    "Could not prepare that photo. Try a JPEG or PNG.",
+    "Impossible de préparer cette photo. Essayez un JPEG ou un PNG.",
+  ],
   saved: ["Saved", "Enregistré"],
   couldNotSaveConversation: ["Could not save that conversation.", "Impossible d'enregistrer cette discussion."],
   addPhotoIcon: ["Add a photo icon", "Ajouter une icône photo"],
