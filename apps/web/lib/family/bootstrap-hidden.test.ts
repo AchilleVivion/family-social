@@ -17,6 +17,7 @@ vi.mock("./contacts", () => ({
   }),
   listContactChatConversations: vi.fn(async () => []),
   redeemContactInvites: vi.fn(async () => undefined),
+  syncSharedGroupContacts: vi.fn(async () => undefined),
 }));
 vi.mock("./inbox", () => ({
   loadMessengerInbox: vi.fn(async () => ({ items: [], blockers: [] })),

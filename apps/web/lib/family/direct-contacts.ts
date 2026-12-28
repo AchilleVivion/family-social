@@ -483,7 +483,11 @@ export async function listDirectMessages(
   return [
     ...mine.filter((record) => isMessageFor(record, chat.peerDid)),
     ...theirs.filter((record) => isMessageFor(record, session.did)),
-  ].sort((a, b) => String(a.value.createdAt).localeCompare(String(b.value.createdAt)));
+  ].sort((a, b) => {
+    const left = typeof a.value.createdAt === "string" ? a.value.createdAt : "";
+    const right = typeof b.value.createdAt === "string" ? b.value.createdAt : "";
+    return left.localeCompare(right);
+  });
 }
 
 const verified = new Map<string, number>();

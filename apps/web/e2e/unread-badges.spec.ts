@@ -200,10 +200,15 @@ async function mockSignedIn(page: Page): Promise<{ badges: BadgeMock; read: Read
 
 test("phone Messages and Groups badges follow last-opened times", async ({ page }) => {
   const { badges, read } = await mockSignedIn(page);
+  read.delayMs = 1200;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
   await expect(page.getByRole("navigation", { name: "Phone sections" })).toBeVisible();
+  await expect(page.getByTestId("messages-tab-count-loading")).toHaveCount(0);
+  await expect(page.getByTestId("groups-tab-count-loading")).toHaveCount(0);
+  await expect(page.getByTestId("notifications-count-loading")).toHaveCount(0);
+  await expect(page.getByText("…", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("messages-tab-count")).toHaveCount(0);
   await expect(page.getByTestId("groups-tab-count")).toHaveCount(0);
 
@@ -225,7 +230,7 @@ test("phone Messages and Groups badges follow last-opened times", async ({ page 
   ];
 
   await expect(page.getByTestId("messages-tab-count")).toHaveText("2", { timeout: 8000 });
-  await expect(page.getByTestId("groups-tab-count")).toHaveText("2", { timeout: 8000 });
+  await expect(page.getByTestId("groups-tab-count")).toHaveText("1", { timeout: 8000 });
 
   await page.getByRole("button", { name: "Messages" }).click();
   await expect(page.getByTestId("unread-contact:did:plc:priya")).toHaveText("1");
@@ -237,7 +242,7 @@ test("phone Messages and Groups badges follow last-opened times", async ({ page 
   await page.getByRole("button", { name: "Groups" }).click();
   await page.getByRole("button", { name: "Notifications" }).click();
   await expect(page.getByTestId("notifications-count")).toHaveCount(0);
-  await expect(page.getByTestId("groups-tab-count")).toHaveText("1");
+  await expect(page.getByTestId("groups-tab-count")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Messages" }).click();
   badges.priyaId = "priya-3";
@@ -250,4 +255,21 @@ test("phone Messages and Groups badges follow last-opened times", async ({ page 
   await page.getByTestId("chat-list").getByRole("button", { name: /Priya/ }).click();
   await page.getByRole("button", { name: "Back to chats" }).click();
   await expect(page.getByTestId("unread-contact:did:plc:priya")).toHaveText("1", { timeout: 8000 });
+});
+
+test("phone Groups badge ignores unread messages", async ({ page }) => {
+  const { badges } = await mockSignedIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  await expect(page.getByRole("navigation", { name: "Phone sections" })).toBeVisible();
+  await expect(page.getByTestId("messages-tab-count")).toHaveCount(0);
+  await expect(page.getByTestId("groups-tab-count")).toHaveCount(0);
+
+  badges.familyId = "family-only";
+  badges.familyPreview = "Dessert is at seven.";
+  badges.familyAt = later();
+
+  await expect(page.getByTestId("messages-tab-count")).toHaveText("1", { timeout: 8000 });
+  await expect(page.getByTestId("groups-tab-count")).toHaveCount(0);
 });

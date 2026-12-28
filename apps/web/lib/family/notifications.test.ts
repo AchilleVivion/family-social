@@ -9,6 +9,7 @@ vi.mock("./feed", () => ({
 }));
 vi.mock("./contacts", () => ({
   syncAcceptedContactNotices: vi.fn(),
+  syncSharedGroupContacts: vi.fn(),
 }));
 vi.mock("./contact-state", () => ({
   listAcceptedContactNotices: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("./contact-state", () => ({
 
 import { loadFeed } from "./feed";
 import { listAcceptedContactNotices } from "./contact-state";
-import { syncAcceptedContactNotices } from "./contacts";
+import { syncAcceptedContactNotices, syncSharedGroupContacts } from "./contacts";
 import { listContactRequests, listPendingInvites } from "./interactions";
 import { loadNotifications } from "./notifications";
 
@@ -26,6 +27,7 @@ describe("loadNotifications", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(syncAcceptedContactNotices).mockResolvedValue([]);
+    vi.mocked(syncSharedGroupContacts).mockResolvedValue();
     vi.mocked(listAcceptedContactNotices).mockResolvedValue([]);
   });
 
@@ -113,5 +115,47 @@ describe("loadNotifications", () => {
         title: "them.bsky.social",
       }),
     ]);
+  });
+
+  it("does not notify a person about a moment they posted", async () => {
+    vi.mocked(listPendingInvites).mockResolvedValue([]);
+    vi.mocked(listContactRequests).mockResolvedValue([]);
+    vi.mocked(loadFeed).mockResolvedValue({
+      moments: [
+        {
+          id: "mine",
+          groupDid: "did:plc:family",
+          groupName: "The Family",
+          author: "Me",
+          authorDid: "did:plc:me",
+          caption: "My photo",
+          when: "now",
+          photoUrl: null,
+          photoLabel: "",
+          createdAt: "2026-12-26T12:00:00.000Z",
+          comments: [],
+          reactions: [],
+          viewerReaction: null,
+        },
+        {
+          id: "theirs",
+          groupDid: "did:plc:family",
+          groupName: "The Family",
+          author: "Priya",
+          authorDid: "did:plc:priya",
+          caption: "Hello",
+          when: "now",
+          photoUrl: null,
+          photoLabel: "",
+          createdAt: "2026-12-26T12:01:00.000Z",
+          comments: [],
+          reactions: [],
+          viewerReaction: null,
+        },
+      ],
+      blockers: [],
+    });
+    const data = await loadNotifications(session);
+    expect(data.notices.map((item) => item.id)).toEqual(["moment:theirs"]);
   });
 });

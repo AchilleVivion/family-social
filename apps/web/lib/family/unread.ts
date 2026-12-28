@@ -80,7 +80,7 @@ async function contactChatMessages(
     text: recordText(record.value),
     when: "",
     mine: record.repo === session.did,
-    createdAt: String(record.value.createdAt ?? ""),
+    createdAt: typeof record.value.createdAt === "string" ? record.value.createdAt : "",
   }));
 }
 

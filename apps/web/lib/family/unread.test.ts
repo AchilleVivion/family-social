@@ -127,7 +127,7 @@ describe("loadReadState", () => {
     expect(data.unread.chats["group:did:plc:family"]).toBe(2);
     expect(data.unread.chats["contact:did:plc:priya"]).toBe(1);
     expect(data.unread.messages).toBe(3);
-    expect(data.unread.groups).toBe(3);
+    expect(data.unread.groups).toBe(1);
   });
 
   it("falls back to the inbox when thread listing fails", async () => {
@@ -179,6 +179,21 @@ describe("loadReadState", () => {
     const data = await loadReadState(session);
     expect(data.unread.chats["contact:did:plc:priya"]).toBeUndefined();
     expect(data.blockers).toEqual([]);
+  });
+
+  it("ignores a contact timestamp that is not a string", async () => {
+    vi.mocked(listDirectMessages).mockResolvedValue([
+      {
+        uri: "at://c-bad",
+        repo: "did:plc:priya",
+        collection: "social.familysocial.contact.message",
+        rkey: "bad",
+        cid: "cid",
+        value: { text: "Picnic", createdAt: { iso: "2026-12-28T11:06:00.000Z" } },
+      },
+    ]);
+    const data = await loadReadState(session);
+    expect(data.unread.chats["contact:did:plc:priya"]).toBeUndefined();
   });
 
   it("saves notification and chat opens", async () => {

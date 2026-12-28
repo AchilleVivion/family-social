@@ -90,7 +90,18 @@ describe("unread counts from last-opened times", () => {
     expect(summary.chats["contact:did:plc:priya"]).toBe(1);
     expect(summary.chats["group:did:plc:family"]).toBe(1);
     expect(summary.messages).toBe(2);
-    expect(summary.groups).toBe(2);
+    expect(summary.groups).toBe(1);
+  });
+
+  it("keeps unread group messages off the Groups count", () => {
+    const summary = summarizeUnread({
+      cursors: emptyReadCursors("2026-12-28T10:00:00.000Z"),
+      notices: [],
+      inbox: [family],
+    });
+    expect(summary.messages).toBe(1);
+    expect(summary.chats[family.chatId]).toBe(1);
+    expect(summary.groups).toBe(0);
   });
 
   it("uses cached thread messages when they carry timestamps", () => {

@@ -24,6 +24,10 @@ vi.mock("@/lib/atproto/identity", () => ({
 }));
 
 vi.mock("./direct-contacts", () => ({ listIncomingContactRequests: vi.fn(async () => []) }));
+vi.mock("./contacts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./contacts")>();
+  return { ...actual, syncSharedGroupContacts: vi.fn(async () => undefined) };
+});
 
 vi.mock("@/lib/atproto/session", () => ({
   pdsJson: vi.fn(),

@@ -9,6 +9,7 @@ import {
   hiddenContactDids,
   listContactChatConversations,
   redeemContactInvites,
+  syncSharedGroupContacts,
 } from "./contacts";
 import { loadMessengerInbox } from "./inbox";
 import { listContactRequests, listPendingInvites } from "./interactions";
@@ -45,6 +46,11 @@ export async function loadBootstrap(session: MemberSession): Promise<FamilyBoots
   const blockers: string[] = [];
   requireGroupHostUrl();
   await redeemContactInvites(session);
+  try {
+    await syncSharedGroupContacts(session);
+  } catch {
+    // Bootstrap still lists group members if a contact link is retried later.
+  }
   const groups = await loadMembershipGroups(session);
   let canCreateGroup = false;
   let inviteCodeRequired = true;

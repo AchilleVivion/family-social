@@ -29,6 +29,7 @@ import {
   CONTACT_INVITE_PREFIX,
   inviterFromContactInvite,
   requestPendingContact,
+  syncSharedGroupContacts,
 } from "./contacts";
 import { saveContactRelation } from "./contact-state";
 import { listIncomingContactRequests } from "./direct-contacts";
@@ -177,22 +178,47 @@ export async function listPendingInvites(
     }));
 }
 
+async function sharedGroupPeerDids(session: MemberSession): Promise<Set<string>> {
+  const peers = new Set<string>();
+  let groups;
+  try {
+    groups = await loadMembershipGroups(session);
+  } catch {
+    return peers;
+  }
+  for (const group of groups) {
+    if (isContactChatDescription(group.description)) continue;
+    try {
+      const members = await listMembers(session, group.did);
+      for (const member of members) {
+        if (member.did !== session.did && member.did.startsWith("did:")) peers.add(member.did);
+      }
+    } catch {
+      // A roster that cannot be read still shows the request.
+    }
+  }
+  return peers;
+}
+
 export async function listContactRequests(
   session: MemberSession,
 ): Promise<ContactRequest[]> {
-  const [invites, incoming] = await Promise.all([
+  const [invites, incoming, groupPeers] = await Promise.all([
     listActorInvites(session),
     listIncomingContactRequests(session),
+    sharedGroupPeerDids(session),
   ]);
-  const direct: ContactRequest[] = incoming.map((request) => ({
-    groupDid: "",
-    did: request.did,
-    space: request.space,
-    handle: request.handle,
-    name: request.handle,
-    message: `${CONTACT_INVITE_PREFIX}${request.handle}`,
-    createdAt: request.createdAt,
-  }));
+  const direct: ContactRequest[] = incoming
+    .filter((request) => !groupPeers.has(request.did))
+    .map((request) => ({
+      groupDid: "",
+      did: request.did,
+      space: request.space,
+      handle: request.handle,
+      name: request.handle,
+      message: `${CONTACT_INVITE_PREFIX}${request.handle}`,
+      createdAt: request.createdAt,
+    }));
   const legacy = invites
     .filter((invite) => {
       const label = invite.handle.split(".")[0] ?? "";
@@ -233,7 +259,10 @@ export async function acceptGroupInvite(
     throw new Error("The group host did not admit that invite yet.");
   }
   const label = invite.handle.split(".")[0] ?? "";
-  if (!label.startsWith("dm-")) return;
+  if (!label.startsWith("dm-")) {
+    await syncSharedGroupContacts(session).catch(() => undefined);
+    return;
+  }
   try {
     const group = await loadFamilyGroup(session, {
       did: groupDid,

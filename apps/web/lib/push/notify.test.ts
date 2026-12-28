@@ -17,6 +17,7 @@ vi.mock("./send", () => ({
 
 import { ensureGroupSpaces, listMembers, listSpaceRecords, loadMembershipGroups } from "@/lib/family/groups";
 import {
+  notifyContactAccepted,
   notifyContactRequest,
   notifyMomentComment,
   notifyNewMessage,
@@ -66,6 +67,17 @@ describe("push notify", () => {
     await notifyContactRequest(session, "did:plc:me");
     await notifyContactRequest({ did: "did:plc:me", handle: "" } as never, "did:plc:them");
     await notifyContactRequest(session, "not-a-did");
+  });
+
+  it("notifies the requester after a contact is accepted", async () => {
+    await notifyContactAccepted(session, "did:plc:them");
+    expect(sendPushToDid).toHaveBeenCalledWith(
+      "did:plc:them",
+      expect.objectContaining({ title: "Contact accepted" }),
+    );
+    await notifyContactAccepted(session, "did:plc:me");
+    await notifyContactAccepted(session, "not-a-did");
+    expect(sendPushToDid).toHaveBeenCalledTimes(1);
   });
 
   it("notifies the moment author about someone else's comment", async () => {

@@ -193,6 +193,7 @@ export function PhoneNotificationSettings() {
         setStatus(permission === "denied" ? "blocked" : "off");
         return;
       }
+      await navigator.serviceWorker.register("/sw.js");
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -222,6 +223,7 @@ export function PhoneNotificationSettings() {
     setPending("off");
     setError(null);
     try {
+      await navigator.serviceWorker.register("/sw.js");
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {

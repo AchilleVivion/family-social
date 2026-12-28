@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/server", async () => {
+  const actual = await vi.importActual<typeof import("next/server")>("next/server");
+  return { ...actual, connection: vi.fn(async () => undefined) };
+});
 vi.mock("web-push", () => ({
   default: {
     setVapidDetails: vi.fn(),
@@ -56,6 +60,11 @@ describe("push send", () => {
     });
     expect(webpush.setVapidDetails).toHaveBeenCalled();
     expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+    expect(webpush.sendNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.objectContaining({ urgency: "high" }),
+    );
     await sendPushToDid("did:plc:them", { title: "Priya", body: "Again", url: "/messages" });
     expect(webpush.setVapidDetails).toHaveBeenCalledTimes(1);
   });

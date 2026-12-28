@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
 import { pushIsConfigured } from "@/lib/push/config";
@@ -10,6 +10,7 @@ import {
 
 export async function POST(request: Request) {
   try {
+    await connection();
     const session = await requireMemberSession(request);
     if (!pushIsConfigured()) {
       return NextResponse.json(

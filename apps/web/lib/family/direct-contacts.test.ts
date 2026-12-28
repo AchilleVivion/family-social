@@ -661,16 +661,39 @@ describe("one-to-one contact chats", () => {
     expect(state(BOB, ALICE)?.status).toBe("pending");
   });
 
-  it("sends a request when a shared group member's chat is opened", async () => {
+  it("opens a shared group member's chat without waiting for a contact invite", async () => {
     sharedFamily([ALICE, BOB]);
-    await expect(ensureContactChat(alice, BOB)).resolves.toMatchObject({
-      group: null,
-      blockers: [expect.stringMatching(/accept the contact request/)],
+    const opened = await ensureContactChat(alice, BOB);
+    expect(opened.direct).toEqual({
+      peerDid: BOB,
+      space: contactSpaceUri(ALICE, BOB),
     });
+    expect(opened.blockers).toEqual([]);
     expect(state(ALICE, BOB)?.status).toBe("pending");
     expect(hostProcedure).not.toHaveBeenCalled();
+    await expect(requestPendingContact(alice, BOB)).resolves.toMatchObject({ pending: false });
     await expect(ensureContactChat(alice, ALICE)).resolves.toMatchObject({
       blockers: [expect.stringMatching(/yourself/)],
+    });
+  });
+
+  it("makes shared group members contacts without a Notifications invite", async () => {
+    const { syncSharedGroupContacts } = await import("./contacts");
+    sharedFamily([ALICE, BOB]);
+    await syncSharedGroupContacts(alice);
+    await expect(listIncomingContactRequests(bob)).resolves.toEqual([
+      expect.objectContaining({ did: ALICE }),
+    ]);
+    await expect(listContactRequests(bob)).resolves.toEqual([]);
+    await syncSharedGroupContacts(bob);
+    await expect(listIncomingContactRequests(bob)).resolves.toEqual([]);
+    await expect(ensureContactChat(bob, ALICE)).resolves.toMatchObject({
+      blockers: [],
+      direct: expect.objectContaining({ peerDid: ALICE }),
+    });
+    await expect(ensureContactChat(alice, BOB)).resolves.toMatchObject({
+      blockers: [],
+      direct: expect.objectContaining({ peerDid: BOB }),
     });
   });
 
