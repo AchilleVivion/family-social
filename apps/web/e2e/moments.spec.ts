@@ -81,6 +81,7 @@ async function mockSignedIn(
     failReaction?: boolean;
     failRemove?: boolean;
     viewerIsAdmin?: boolean;
+    canCreateGroup?: boolean;
   } = {},
 ) {
   const moments = [familyMoment(options.photoUrl ?? PHOTO)];
@@ -150,7 +151,7 @@ async function mockSignedIn(
           },
         ],
         contactRequests: [],
-        canCreateGroup: false,
+        canCreateGroup: options.canCreateGroup ?? false,
         inviteCodeRequired: true,
         blockers: [],
       }),
@@ -764,4 +765,43 @@ test("short desktop keeps a vertical photo and tall modals inside the window", a
   await expect(page.getByTestId("photo-lightbox")).toBeVisible();
   await expectWholePhotoVisible(page);
   await page.getByRole("dialog", { name: "Photo" }).getByRole("button", { name: "Close" }).click();
+});
+
+async function expectSendRequestFullyVisible(page: Page) {
+  await expectModalFits(page, "dialog.modal-card");
+  const send = page.getByRole("button", { name: "Send request" });
+  await expect(send).toBeVisible();
+  const sendBox = await send.boundingBox();
+  const modalBox = await page.locator("dialog.modal-card").boundingBox();
+  const tabs = await page.locator(".phone-tabs").boundingBox();
+  expect(sendBox).not.toBeNull();
+  expect(modalBox).not.toBeNull();
+  expect(tabs).not.toBeNull();
+  if (!sendBox || !modalBox || !tabs) return;
+  expect(sendBox.y).toBeGreaterThanOrEqual(modalBox.y - 1);
+  expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(modalBox.y + modalBox.height + 1);
+  expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(tabs.y + 1);
+  const overflow = await page.locator("dialog.modal-card").evaluate((node) => ({
+    scrollHeight: node.scrollHeight,
+    clientHeight: node.clientHeight,
+  }));
+  expect(overflow.scrollHeight).toBeLessThanOrEqual(overflow.clientHeight + 1);
+}
+
+test("small phone create modal shows Send request on first open", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockSignedIn(page, { canCreateGroup: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Messages" }).click();
+  await page.getByTestId("create-messenger-group").click();
+  await expectSendRequestFullyVisible(page);
+});
+
+test("phone create modal shows Send request on first open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSignedIn(page, { canCreateGroup: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Messages" }).click();
+  await page.getByTestId("create-messenger-group").click();
+  await expectSendRequestFullyVisible(page);
 });
