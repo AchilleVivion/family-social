@@ -12,6 +12,15 @@ import {
 } from "react";
 import { usePreferences } from "@/components/preferences";
 import { initialsFromName } from "@/lib/family/time";
+import {
+  GRAIN_PHOTO_MAX_BYTES,
+  GROUP_ICON_MAX_BYTES,
+  PhotoPrepareError,
+  PhotoStillTooLargeError,
+  formatMegabytes,
+  photoNeedsCompression,
+  preparePhotoForUpload,
+} from "@/lib/photo-upload";
 import type {
   Conversation,
   FamilyGroup,
@@ -120,6 +129,20 @@ async function readJson<T>(response: Response): Promise<T> {
     throw new Error(data.error || "Request failed.");
   }
   return data;
+}
+
+function photoPrepareMessage(
+  error: unknown,
+  t: (
+    key: "photoStillTooLarge" | "couldNotPreparePhoto",
+    vars?: Record<string, string | number>,
+  ) => string,
+): string | null {
+  if (error instanceof PhotoStillTooLargeError) {
+    return t("photoStillTooLarge", { limit: formatMegabytes(error.maxBytes) });
+  }
+  if (error instanceof PhotoPrepareError) return t("couldNotPreparePhoto");
+  return null;
 }
 
 export function ModalDialog({
@@ -380,6 +403,7 @@ export function ShareMomentModal({
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const { t } = usePreferences();
 
   function choosePhoto(file: File | null) {
@@ -397,18 +421,27 @@ export function ShareMomentModal({
       return;
     }
     setPending(true);
+    setPreparing(Boolean(photo && photoNeedsCompression(photo.size, GRAIN_PHOTO_MAX_BYTES)));
     setError(null);
-    const data = new FormData();
-    data.set("group", group.did);
-    data.set("caption", caption.trim());
-    if (photo) data.set("photo", photo);
     try {
+      const uploadPhoto = photo
+        ? await preparePhotoForUpload(photo, { maxBytes: GRAIN_PHOTO_MAX_BYTES })
+        : null;
+      setPreparing(false);
+      const data = new FormData();
+      data.set("group", group.did);
+      data.set("caption", caption.trim());
+      if (uploadPhoto) data.set("photo", uploadPhoto);
       await readJson(await fetch("/api/family/feed", { method: "POST", body: data }));
       await onShared();
       onClose();
     } catch (shareError) {
-      setError(shareError instanceof Error ? shareError.message : t("couldNotShare"));
+      setError(
+        photoPrepareMessage(shareError, t) ??
+          (shareError instanceof Error ? shareError.message : t("couldNotShare")),
+      );
     } finally {
+      setPreparing(false);
       setPending(false);
     }
   }
@@ -438,6 +471,7 @@ export function ShareMomentModal({
           id="moment-photo"
           type="file"
           accept="image/*"
+          disabled={pending}
           onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)}
         />
         {preview ? (
@@ -445,8 +479,8 @@ export function ShareMomentModal({
             <LoadingPhoto className="share-preview" src={preview} alt={t("preview")} />
           </span>
         ) : null}
-        <button type="submit" disabled={pending}>
-          {pending ? t("sharing") : t("post")}
+        <button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? (preparing ? t("preparingPhoto") : t("sharing")) : t("post")}
         </button>
       </form>
     </ModalDialog>
@@ -767,6 +801,7 @@ export function ConversationSettingsModal({
   const [avatar, setAvatar] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [removingContact, setRemovingContact] = useState(false);
@@ -780,22 +815,31 @@ export function ConversationSettingsModal({
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
+    setPreparing(Boolean(avatar && photoNeedsCompression(avatar.size, GROUP_ICON_MAX_BYTES)));
     setError(null);
     const previous = { name: conversation.name, icon: conversation.icon };
     void onSaved({ name: name.trim(), icon: icon || undefined });
     try {
+      const uploadAvatar = avatar
+        ? await preparePhotoForUpload(avatar, { maxBytes: GROUP_ICON_MAX_BYTES })
+        : null;
+      setPreparing(false);
       const data = new FormData();
       data.set("chat", conversation.id);
       data.set("name", name.trim());
       data.set("icon", icon);
-      if (avatar) data.set("avatar", avatar);
+      if (uploadAvatar) data.set("avatar", uploadAvatar);
       await readJson(await fetch("/api/family/conversation", { method: "POST", body: data }));
       await onSaved({ name: name.trim(), icon: icon || undefined });
       onClose();
     } catch (saveError) {
       void onSaved(previous);
-      setError(saveError instanceof Error ? saveError.message : t("couldNotSaveConversation"));
+      setError(
+        photoPrepareMessage(saveError, t) ??
+          (saveError instanceof Error ? saveError.message : t("couldNotSaveConversation")),
+      );
     } finally {
+      setPreparing(false);
       setPending(false);
     }
   }
@@ -909,12 +953,13 @@ export function ConversationSettingsModal({
               id="conversation-avatar"
               type="file"
               accept="image/png,image/jpeg,image/webp"
+              disabled={pending}
               onChange={(event) => setAvatar(event.target.files?.[0] ?? null)}
             />
           </>
         ) : null}
-        <button type="submit" disabled={pending || !name.trim()}>
-          {pending ? t("saving") : t("saveConversation")}
+        <button type="submit" disabled={pending || !name.trim()} aria-busy={pending}>
+          {pending ? (preparing ? t("preparingPhoto") : t("saving")) : t("saveConversation")}
         </button>
       </form>
       {isGroup && group ? (

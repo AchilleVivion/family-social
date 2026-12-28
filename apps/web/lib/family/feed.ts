@@ -1,4 +1,5 @@
 import type { MemberSession } from "@/lib/atproto/session";
+import { GRAIN_PHOTO_MAX_BYTES } from "@/lib/photo-upload";
 import { authorName } from "./authors";
 import {
   createMemberSpaceRecord,
@@ -23,8 +24,6 @@ import type {
   MomentComment,
   MomentReaction,
 } from "./types";
-
-const GRAIN_PHOTO_MAX_BYTES = 1_000_000;
 
 type BlobRef = {
   ref?: { $link?: string } | string;

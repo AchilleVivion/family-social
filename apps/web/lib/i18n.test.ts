@@ -14,6 +14,8 @@ describe("i18n", () => {
     expect(translate("en", "membersCount", { count: 2 })).toBe("2 members");
     expect(translate("fr", "inviteTo", { name: "Cousins" })).toMatch(/Cousins/);
     expect(translate("fr", "cookieAllow")).toBe("Autoriser les cookies");
+    expect(translate("en", "photoStillTooLarge", { limit: "1 MB" })).toMatch(/1 MB/);
+    expect(translate("fr", "preparingPhoto")).toMatch(/photo/i);
   });
 
   it("drops the circled helper copy from the translation table", async () => {
