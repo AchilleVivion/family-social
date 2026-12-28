@@ -151,6 +151,25 @@ export type NotificationsResponse = {
   blockers: string[];
 };
 
+export type ReadCursors = {
+  baselineAt: string;
+  notificationsOpenedAt: string;
+  chats: Record<string, string>;
+};
+
+export type UnreadSummary = {
+  notifications: number;
+  messages: number;
+  groups: number;
+  chats: Record<string, number>;
+};
+
+export type ReadStateResponse = {
+  cursors: ReadCursors;
+  unread: UnreadSummary;
+  blockers: string[];
+};
+
 export type FeedResponse = {
   moments: Moment[];
   blockers: string[];

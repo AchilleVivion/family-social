@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
@@ -168,6 +169,7 @@ async function mockSignedIn(
       }),
     });
   });
+  await mockReadState(page);
   return mock;
 }
 

@@ -412,6 +412,24 @@ button:disabled {
   justify-content: center;
 }
 
+.unread-count.is-loading,
+.unread-count.is-pending {
+  min-width: 1.4rem;
+  opacity: 0.7;
+}
+
+.phone-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.phone-tabs .unread-count {
+  margin-left: 0;
+}
+
 .message-toast {
   position: fixed;
   top: calc(0.8rem + var(--safe-top));

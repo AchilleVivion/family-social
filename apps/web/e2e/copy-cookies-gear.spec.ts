@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockReadState } from "./read-state-mock";
 
 const FAMILY_DID = "did:plc:nl5y4jupavzzoztaodxcmm5k";
 
@@ -121,6 +122,7 @@ async function mockSignedIn(page: Page) {
       body: JSON.stringify({ messages: [], blockers: [] }),
     });
   });
+  await mockReadState(page);
 }
 
 async function cookieValue(page: Page, name: string) {

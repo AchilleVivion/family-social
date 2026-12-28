@@ -15,6 +15,7 @@ import {
   MOMENTS_COMMENT_COLLECTION,
   MOMENTS_REACTION_COLLECTION,
   PUSH_SUBSCRIPTION_COLLECTION,
+  READ_STATE_COLLECTION,
   spaceAuthority,
 } from "./lexicons";
 
@@ -26,6 +27,7 @@ describe("family lexicons", () => {
     expect(MOMENTS_COMMENT_COLLECTION).toBe("social.grain.comment");
     expect(MOMENTS_REACTION_COLLECTION).toBe("social.familysocial.moment.reaction");
     expect(PUSH_SUBSCRIPTION_COLLECTION).toBe("social.familysocial.push.subscription");
+    expect(READ_STATE_COLLECTION).toBe("social.familysocial.read.state");
     expect(messengerSpaceUri("did:plc:abc")).toBe(
       "at:space/did:plc:abc/social.kinspaces.community/chat",
     );
