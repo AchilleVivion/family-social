@@ -1124,6 +1124,45 @@ img {
   }
 }
 
+@media (max-width: 899px) and (max-height: 40rem) {
+  .modal-card {
+    width: calc(100vw - 0.7rem - var(--safe-left) - var(--safe-right));
+    max-width: calc(100vw - 0.7rem - var(--safe-left) - var(--safe-right));
+    padding: 0.55rem 0.7rem 0.65rem;
+    line-height: 1.3;
+    max-height: calc(100dvh - 4.2rem - var(--safe-top) - var(--safe-bottom));
+    margin-top: max(0.4rem, var(--safe-top));
+    margin-bottom: calc(3.8rem + var(--safe-bottom));
+  }
+
+  .modal-card[open] {
+    gap: 0.45rem;
+  }
+
+  .modal-card h2,
+  .modal-card h3,
+  .modal-card p,
+  .modal-card label,
+  .modal-card button,
+  .modal-card input {
+    line-height: 1.3;
+  }
+
+  .modal-card .share-form {
+    gap: 0.35rem;
+  }
+
+  .modal-card .contact-request-form {
+    gap: 0.3rem;
+  }
+
+  .modal-card input:not([type]),
+  .modal-card input[type="text"],
+  .modal-card .share-form > button {
+    min-height: 2.25rem;
+  }
+}
+
 .modal-card::backdrop {
   background: rgb(27 20 48 / 45%);
 }
