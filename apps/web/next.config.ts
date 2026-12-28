@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     "@atproto/oauth-client-node",
     "@atproto/oauth-client",
     "@atproto/jwk-jose",
+    "@atproto/space",
+    "@atproto/crypto",
   ],
   turbopack: {
     rules: {

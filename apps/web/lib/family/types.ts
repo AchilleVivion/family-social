@@ -33,7 +33,9 @@ export type FamilyInvite = {
 };
 
 export type ContactRequest = {
+  /** Legacy contact group. Empty for one-to-one contact requests. */
   groupDid: string;
+  space?: string;
   handle: string;
   name: string;
   did?: string;

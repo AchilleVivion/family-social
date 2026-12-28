@@ -8,7 +8,8 @@
  * Space writes are separate: the member PDS requires explicit `space:` grants.
  * `authority=*` covers group Spaces the member belongs to. Inbox create needs
  * `manage=create`. Collections are listed because those space types may not
- * publish a default collection set. Messenger stays on group Space records.
+ * publish a default collection set. Group messages stay on group Space records;
+ * contact chats use one-to-one Spaces that either contact may own.
  */
 export const MOMENTS_SPACE_SCOPE =
   "space:social.grain.group.pool?authority=*&skey=self&collection=social.grain.photo&collection=app.bsky.feed.post&collection=social.grain.comment&collection=social.familysocial.moment.reaction";
@@ -17,12 +18,19 @@ export const MESSENGER_SPACE_SCOPE =
 export const INBOX_SPACE_SCOPE =
   "space:org.atgrp.inbox?authority=self&skey=self&manage=create";
 
+export const CONTACT_SPACE_SCOPE =
+  "space:social.familysocial.contact.chat?authority=*&collection=social.familysocial.contact.message&collection=social.familysocial.contact.member&manage=create&manage=update&manage=delete";
+export const CONTACT_INBOX_SPACE_SCOPE =
+  "space:social.familysocial.contact.inbox?authority=*&skey=self&collection=social.familysocial.contact.request&collection=social.familysocial.contact.declined&manage=create&manage=update";
+
 export const ATPROTO_SCOPE = [
   "atproto",
   "transition:generic",
   MOMENTS_SPACE_SCOPE,
   MESSENGER_SPACE_SCOPE,
   INBOX_SPACE_SCOPE,
+  CONTACT_SPACE_SCOPE,
+  CONTACT_INBOX_SPACE_SCOPE,
 ].join(" ");
 
 const REQUIRED_SCOPE_MARKERS = [
@@ -32,6 +40,8 @@ const REQUIRED_SCOPE_MARKERS = [
   "social.familysocial.moment.reaction",
   "space:social.kinspaces.community",
   "space:org.atgrp.inbox",
+  "space:social.familysocial.contact.chat",
+  "space:social.familysocial.contact.inbox",
 ] as const;
 
 export function sessionHasRequiredScopes(scope: string): boolean {

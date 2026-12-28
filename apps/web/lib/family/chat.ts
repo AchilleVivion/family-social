@@ -1,6 +1,7 @@
 import type { MemberSession } from "@/lib/atproto/session";
 import { authorName } from "./authors";
 import { ensureContactChat } from "./contacts";
+import { listDirectMessages, sendDirectMessage, type DirectChat } from "./direct-contacts";
 import {
   createMemberSpaceRecord,
   ensureGroupSpaces,
@@ -131,12 +132,48 @@ async function loadReadyGroupThread(
   return { messages, blockers: [...extraBlockers, ...ensured.blockers] };
 }
 
+async function loadDirectThread(
+  session: MemberSession,
+  chatId: string,
+  chat: DirectChat,
+): Promise<ThreadResponse> {
+  const authors = new Map<string, string>([[session.did, session.handle]]);
+  try {
+    const records = await listDirectMessages(session, chat);
+    const messages: ChatMessage[] = [];
+    for (const record of records) {
+      const createdAt = String(record.value.createdAt);
+      messages.push({
+        id: record.uri,
+        chatId,
+        author: await authorName(record.repo, authors),
+        authorDid: record.repo,
+        text: messageText(record.value),
+        when: formatWhen(createdAt),
+        mine: record.repo === session.did,
+        createdAt,
+      });
+    }
+    return { messages, blockers: [] };
+  } catch (error) {
+    return {
+      messages: [],
+      blockers: [
+        error instanceof Error
+          ? `Could not read messages in this contact chat: ${error.message}`
+          : "Could not read messages in this contact chat.",
+      ],
+    };
+  }
+}
+
 async function loadContactThread(
   session: MemberSession,
   chatId: string,
   did: string,
 ): Promise<ThreadResponse> {
   const contact = await ensureContactChat(session, did);
+  if (contact.direct) return loadDirectThread(session, chatId, contact.direct);
   if (!contact.group) {
     return { messages: [], blockers: contact.blockers };
   }
@@ -196,6 +233,7 @@ export async function sendChatMessage(
   }
 
   const contact = await ensureContactChat(session, parsed.did);
+  if (contact.direct) return sendDirectMessage(session, contact.direct, text);
   if (!contact.group) {
     throw new Error(
       contact.blockers[0] || "Could not open a messenger Space for this contact.",

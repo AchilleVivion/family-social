@@ -26,6 +26,8 @@ describe("OAuth scopes", () => {
     expect(ATPROTO_SCOPE).toContain("space:social.kinspaces.community?authority=*");
     expect(ATPROTO_SCOPE).toContain("space:org.atgrp.inbox?authority=self");
     expect(ATPROTO_SCOPE).toContain("manage=create");
+    expect(ATPROTO_SCOPE).toContain("space:social.familysocial.contact.chat?authority=*");
+    expect(ATPROTO_SCOPE).toContain("space:social.familysocial.contact.inbox?authority=*");
     expect(sessionHasRequiredScopes(ATPROTO_SCOPE)).toBe(true);
     expect(sessionHasRequiredScopes("atproto transition:generic")).toBe(false);
   });

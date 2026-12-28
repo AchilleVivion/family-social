@@ -1,57 +1,57 @@
-import { createHash } from "node:crypto";
 import type { MemberSession } from "@/lib/atproto/session";
 import { resolveHandleForDid } from "@/lib/atproto/identity";
 
-import { HostError, hostProcedure, requireGroupHostUrl, resolveHostHandle } from "./host";
 import {
-  contactChatDescription,
   contactChatId,
   contactChatPeer,
   isContactChatDescription,
-  sortedDidPair,
 } from "./lexicons";
 import {
   deleteFamilyGroup,
   ejectGroupMember,
   ensureGroupSpaces,
   ensureOwnInbox,
-  inviteToGroup,
   leaveGroup,
   listMembers,
-  loadFamilyGroup,
   loadMembershipGroups,
 } from "./groups";
 import {
   listContactRelations,
+  peerContactRelation,
   saveContactRelation,
   type ContactRelation,
 } from "./contact-state";
+import {
+  directChatFor,
+  directChatIsOpen,
+  ensureContactInbox,
+  isDirectRelation,
+  listIncomingContactRequests,
+  removeDirectContact,
+  sendDirectRequest,
+  syncDirectRelation,
+  verifyDirectChat,
+  type DirectChat,
+} from "./direct-contacts";
 import type { Conversation, FamilyGroup } from "./types";
 
 export type ContactChatResult = {
+  /** A legacy contact group, kept readable for chats created before one-to-one Spaces. */
   group: FamilyGroup | null;
+  direct?: DirectChat;
   blockers: string[];
 };
 
 export const CONTACT_INVITE_PREFIX = "FamilySocial contact request from ";
 
+const PENDING_BLOCKER =
+  "The other person is not in this chat yet. They need to accept the contact request from Notifications.";
+const INCOMING_BLOCKER =
+  "This person sent you a contact request. Accept it from Notifications to chat.";
+const REMOVED_BLOCKER = "This contact was removed. Send a new contact request to chat again.";
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-export function contactChatLabel(didA: string, didB: string): string {
-  const [left, right] = sortedDidPair(didA, didB);
-  const pair = `${left}\n${right}`;
-  const digest = createHash("sha256").update(pair).digest("hex").slice(0, 16);
-  return `dm-${digest}`;
-}
-
-export function contactChatHandle(didA: string, didB: string, hostUrl: string): string {
-  return `${contactChatLabel(didA, didB)}.${new URL(hostUrl).host}`;
-}
-
-export function contactInviteMessage(handle: string): string {
-  return `${CONTACT_INVITE_PREFIX}${handle}`.slice(0, 200);
 }
 
 export function inviterFromContactInvite(message: string | undefined): string | null {
@@ -72,14 +72,6 @@ function findContactGroup(
   );
 }
 
-async function membershipContact(
-  session: MemberSession,
-  otherDid: string,
-): Promise<FamilyGroup | undefined> {
-  const groups = await loadMembershipGroups(session);
-  return findContactGroup(groups, session.did, otherDid);
-}
-
 async function peerIsMember(
   session: MemberSession,
   groupDid: string,
@@ -89,119 +81,31 @@ async function peerIsMember(
   return members.some((member) => member.did === otherDid);
 }
 
-async function finishContactGroup(
+async function legacyChat(
   session: MemberSession,
-  group: FamilyGroup,
+  groups: FamilyGroup[],
   otherDid: string,
-): Promise<ContactChatResult> {
-  const blockers: string[] = [];
-  let peerPresent = false;
-  try {
-    peerPresent = await peerIsMember(session, group.did, otherDid);
-  } catch (error) {
-    return {
-      group: null,
-      blockers: [
-        errorMessage(error, "Could not read who is in this contact chat."),
-      ],
-    };
-  }
-  if (!peerPresent) {
+): Promise<FamilyGroup | null> {
+  const group = findContactGroup(groups, session.did, otherDid);
+  if (!group) return null;
+  return (await peerIsMember(session, group.did, otherDid)) ? group : null;
+}
+
+async function sharesGroup(session: MemberSession, groups: FamilyGroup[], otherDid: string) {
+  for (const group of groups) {
+    if (isContactChatDescription(group.description)) continue;
     try {
-      await inviteToGroup(
-        session,
-        group.did,
-        otherDid,
-        contactInviteMessage(session.handle),
-      );
-      blockers.push(
-        "The other person is not in this chat yet. They need to accept the contact request from Notifications.",
-      );
-    } catch (error) {
-      blockers.push(
-        errorMessage(
-          error,
-          "Could not invite the other person into this contact chat.",
-        ),
-      );
+      if (await peerIsMember(session, group.did, otherDid)) return true;
+    } catch {
+      // Try the next group.
     }
-    return { group: null, blockers };
   }
-
-  const ensured = await ensureGroupSpaces(session, group);
-  blockers.push(...ensured.blockers);
-  return { group: ensured.group, blockers };
+  return false;
 }
 
-async function createContactGroup(
-  session: MemberSession,
-  otherDid: string,
-): Promise<FamilyGroup> {
-  const hostUrl = requireGroupHostUrl();
-  const handle = contactChatHandle(session.did, otherDid, hostUrl);
-  const otherHandle = (await resolveHandleForDid(otherDid)) || otherDid;
-  const displayName = `Chat with ${otherHandle}`.slice(0, 64);
-  const created = await hostProcedure<{ did: string }>(
-    session,
-    "org.atgrp.internal.createGroup",
-    {
-      handle,
-      displayName,
-      description: contactChatDescription(session.did, otherDid),
-      joinPolicy: "invite",
-      metaPublicRead: false,
-    },
-  );
-
-  return loadFamilyGroup(session, {
-    did: created.did,
-    handle,
-    displayName,
-  });
-}
-
-const NOT_A_MEMBER_BLOCKER =
-  "This contact chat already exists, but you are not a member yet. Accept the contact request from Notifications.";
-
-async function joinKnownContact(
-  session: MemberSession,
-  otherDid: string,
-): Promise<ContactChatResult> {
-  const joined = await membershipContact(session, otherDid);
-  if (!joined) {
-    return { group: null, blockers: [NOT_A_MEMBER_BLOCKER] };
-  }
-  return finishContactGroup(session, joined, otherDid);
-}
-
-async function createOrRecoverContact(
-  session: MemberSession,
-  otherDid: string,
-  handle: string,
-): Promise<ContactChatResult> {
-  try {
-    const created = await createContactGroup(session, otherDid);
-    return finishContactGroup(session, created, otherDid);
-  } catch (error) {
-    if (error instanceof HostError && error.code === "HandleTaken") {
-      const takenDid = await resolveHostHandle(handle);
-      if (takenDid) return joinKnownContact(session, otherDid);
-    }
-    if (error instanceof HostError && error.code === "NotAllowed") {
-      return {
-        group: null,
-        blockers: [
-          "Starting a contact chat needs a founder account or a redeemed invite code on the group host.",
-        ],
-      };
-    }
-    return {
-      group: null,
-      blockers: [
-        errorMessage(error, "Could not open a messenger Space for this contact."),
-      ],
-    };
-  }
+async function hasIncomingRequest(session: MemberSession, otherDid: string): Promise<boolean> {
+  const requests = await listIncomingContactRequests(session);
+  return requests.some((request) => request.did === otherDid);
 }
 
 async function relationMap(session: MemberSession): Promise<Map<string, ContactRelation>> {
@@ -211,6 +115,26 @@ async function relationMap(session: MemberSession): Promise<Map<string, ContactR
   } catch {
     return new Map();
   }
+}
+
+async function relationWith(session: MemberSession, otherDid: string) {
+  const relations = await listContactRelations(session);
+  return relations.find((item) => item.peerDid === otherDid);
+}
+
+async function openDirectChat(
+  session: MemberSession,
+  relation: ContactRelation,
+): Promise<ContactChatResult> {
+  const current = await syncDirectRelation(session, relation);
+  if (current.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
+  if (current.status === "pending") return { group: null, blockers: [PENDING_BLOCKER] };
+  const chat = directChatFor(session.did, current);
+  await verifyDirectChat(session, chat);
+  if (!(await directChatIsOpen(session, current))) {
+    return { group: null, blockers: [REMOVED_BLOCKER] };
+  }
+  return { group: null, direct: chat, blockers: [] };
 }
 
 export async function ensureContactChat(
@@ -225,26 +149,33 @@ export async function ensureContactChat(
   }
 
   try {
-    await ensureOwnInbox(session);
-  } catch {
-    // Invites can still be listed from the host if the inbox already exists.
-  }
+    const relation = await relationWith(session, otherDid);
+    if (relation?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
+    if (relation && isDirectRelation(relation)) return await openDirectChat(session, relation);
 
-  const relations = await relationMap(session);
-  if (relations.get(otherDid)?.status === "removed") {
+    const groups = await loadMembershipGroups(session);
+    const legacy = await legacyChat(session, groups, otherDid);
+    if (legacy) {
+      const ensured = await ensureGroupSpaces(session, legacy);
+      return { group: ensured.group, blockers: ensured.blockers };
+    }
+
+    if (await hasIncomingRequest(session, otherDid)) {
+      return { group: null, blockers: [INCOMING_BLOCKER] };
+    }
+    if (!(await sharesGroup(session, groups, otherDid))) {
+      return { group: null, blockers: ["Send a contact request to chat with this person."] };
+    }
+    const theirs = await peerContactRelation(otherDid, session.did).catch(() => null);
+    if (theirs?.status === "removed") return { group: null, blockers: [REMOVED_BLOCKER] };
+    await sendDirectRequest(session, otherDid, relation);
+    return { group: null, blockers: [PENDING_BLOCKER] };
+  } catch (error) {
     return {
       group: null,
-      blockers: ["This contact was removed. Send a new contact request to chat again."],
+      blockers: [errorMessage(error, "Could not open this contact chat.")],
     };
   }
-
-  const existing = await membershipContact(session, otherDid);
-  if (existing) return finishContactGroup(session, existing, otherDid);
-
-  const handle = contactChatHandle(session.did, otherDid, requireGroupHostUrl());
-  const knownDid = await resolveHostHandle(handle);
-  if (knownDid) return joinKnownContact(session, otherDid);
-  return createOrRecoverContact(session, otherDid, handle);
 }
 
 export async function requestPendingContact(
@@ -255,58 +186,39 @@ export async function requestPendingContact(
     throw new Error("You cannot add yourself as a contact.");
   }
 
-  try {
-    await ensureOwnInbox(session);
-  } catch {
-    // Listing host invites does not require a successful inbox create.
-  }
-
-  const existing = await membershipContact(session, otherDid);
-  if (existing) {
-    try {
-      if (await peerIsMember(session, existing.did, otherDid)) {
-        throw new Error("You are already contacts.");
-      }
-    } catch (error) {
-      if (error instanceof Error && /already contacts/.test(error.message)) throw error;
+  let relation = await relationWith(session, otherDid);
+  if (relation && isDirectRelation(relation)) {
+    relation = await syncDirectRelation(session, relation);
+    if (await directChatIsOpen(session, relation)) {
+      throw new Error("You are already contacts.");
+    }
+  } else if (relation?.status !== "removed") {
+    const groups = await loadMembershipGroups(session);
+    if (await legacyChat(session, groups, otherDid)) {
+      throw new Error("You are already contacts.");
     }
   }
 
-  const opened = existing
-    ? await finishContactGroup(session, existing, otherDid)
-    : await (async () => {
-        const handle = contactChatHandle(session.did, otherDid, requireGroupHostUrl());
-        const knownDid = await resolveHostHandle(handle);
-        if (knownDid) return joinKnownContact(session, otherDid);
-        return createOrRecoverContact(session, otherDid, handle);
-      })();
-
-  if (opened.group) {
-    return { did: otherDid, pending: false, blockers: opened.blockers };
+  if (await hasIncomingRequest(session, otherDid)) {
+    throw new Error(INCOMING_BLOCKER);
   }
 
-  const peerHandle = (await resolveHandleForDid(otherDid)) || otherDid;
-  const groupDid =
-    (await membershipContact(session, otherDid))?.did ||
-    (await resolveHostHandle(
-      contactChatHandle(session.did, otherDid, requireGroupHostUrl()),
-    )) ||
-    undefined;
-  await saveContactRelation(session, {
-    peerDid: otherDid,
-    peerHandle,
-    groupDid,
-    status: "pending",
-    createdAt: new Date().toISOString(),
-  });
-  return { did: otherDid, pending: true, blockers: opened.blockers };
+  await sendDirectRequest(session, otherDid, relation);
+  return { did: otherDid, pending: true, blockers: [PENDING_BLOCKER] };
 }
 
 export async function redeemContactInvites(session: MemberSession): Promise<void> {
+  await Promise.allSettled([ensureOwnInbox(session), ensureContactInbox(session)]);
+}
+
+async function peerRemoved(session: MemberSession, peerDid: string, mine?: ContactRelation) {
   try {
-    await ensureOwnInbox(session);
+    const theirs = await peerContactRelation(peerDid, session.did);
+    if (theirs?.status !== "removed") return false;
+    return !mine || !isDirectRelation(mine) || theirs.createdAt >= mine.createdAt;
   } catch {
-    // Listing host invites does not require a successful inbox create.
+    // Keep the listing when the other person's public contact state cannot be read.
+    return false;
   }
 }
 
@@ -327,6 +239,7 @@ export async function hiddenContactDids(
     const peer = contactChatPeer(group.description, session.did);
     if (!peer) continue;
     candidates.add(peer);
+    if (isDirectRelation(relations.get(peer))) continue;
     try {
       if (!(await peerIsMember(session, group.did, peer))) {
         hidden.add(peer);
@@ -338,48 +251,69 @@ export async function hiddenContactDids(
   await Promise.all(
     [...candidates].map(async (peerDid) => {
       if (peerDid === session.did || hidden.has(peerDid)) return;
-      try {
-        const theirs = await listContactRelations(session, peerDid);
-        if (
-          theirs.some(
-            (item) => item.peerDid === session.did && item.status === "removed",
-          )
-        ) {
-          hidden.add(peerDid);
-        }
-      } catch {
-        // Keep the listing when the other person's public contact state cannot be read.
-      }
+      if (await peerRemoved(session, peerDid, relations.get(peerDid))) hidden.add(peerDid);
     }),
   );
   return hidden;
 }
 
+async function syncRelations(session: MemberSession, relations: ContactRelation[]) {
+  return Promise.all(
+    relations.map(async (relation) => {
+      try {
+        return await syncDirectRelation(session, relation);
+      } catch {
+        return relation;
+      }
+    }),
+  );
+}
+
 export async function listContactChatConversations(
   session: MemberSession,
 ): Promise<Conversation[]> {
+  const relations = await syncRelations(session, [...(await relationMap(session)).values()]);
+  const byPeer = new Map(relations.map((item) => [item.peerDid, item]));
+  const peers = new Set<string>();
+  for (const relation of relations) {
+    if (isDirectRelation(relation) && relation.status !== "pending") peers.add(relation.peerDid);
+  }
+
   const groups = await loadMembershipGroups(session);
-  const relations = await relationMap(session);
-  const conversations: Conversation[] = [];
   for (const group of groups) {
     const peer = contactChatPeer(group.description, session.did);
-    if (!peer) continue;
-    if (relations.get(peer)?.status === "removed") continue;
+    if (!peer || peers.has(peer)) continue;
+    const relation = byPeer.get(peer);
+    if (relation?.status === "removed" || isDirectRelation(relation)) continue;
     try {
       if (!(await peerIsMember(session, group.did, peer))) continue;
     } catch {
       continue;
     }
-    const handle = (await resolveHandleForDid(peer)) || undefined;
-    conversations.push({
-      id: contactChatId(peer),
-      kind: "contact",
-      name: handle || peer,
-      handle,
-      did: peer,
-    });
+    if (await peerRemoved(session, peer, relation)) continue;
+    peers.add(peer);
   }
-  return conversations;
+
+  return Promise.all(
+    [...peers].map(async (peer): Promise<Conversation> => {
+      const handle = (await resolveHandleForDid(peer)) || undefined;
+      return {
+        id: contactChatId(peer),
+        kind: "contact",
+        name: handle || peer,
+        handle,
+        did: peer,
+      };
+    }),
+  );
+}
+
+/** Open one-to-one chats, for the message inbox. */
+export async function listOpenDirectChats(session: MemberSession): Promise<DirectChat[]> {
+  const relations = await relationMap(session);
+  return [...relations.values()]
+    .filter((relation) => isDirectRelation(relation) && relation.status !== "pending")
+    .map((relation) => directChatFor(session.did, relation));
 }
 
 export async function syncAcceptedContactNotices(
@@ -391,14 +325,16 @@ export async function syncAcceptedContactNotices(
   } catch {
     return [];
   }
-  const groups = await loadMembershipGroups(session);
+  relations = await syncRelations(session, relations);
   const accepted: ContactRelation[] = [];
+  let groups: FamilyGroup[] | null = null;
   for (const relation of relations) {
     if (relation.status === "accepted") {
       accepted.push(relation);
       continue;
     }
-    if (relation.status !== "pending") continue;
+    if (relation.status !== "pending" || relation.direct) continue;
+    groups ??= await loadMembershipGroups(session);
     const group =
       groups.find((item) => item.did === relation.groupDid) ||
       findContactGroup(groups, session.did, relation.peerDid);
@@ -431,7 +367,10 @@ export async function removeContactForBoth(
   if (!otherDid.startsWith("did:") || otherDid === session.did) {
     throw new Error("Choose a contact to remove.");
   }
-  const group = await membershipContact(session, otherDid);
+  const relation = await relationWith(session, otherDid);
+  await removeDirectContact(session, relation, otherDid);
+
+  const group = findContactGroup(await loadMembershipGroups(session), session.did, otherDid);
   if (group) {
     let peerPresent = false;
     try {

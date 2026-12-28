@@ -4,11 +4,15 @@ vi.mock("@/lib/atproto/session", () => ({
   pdsJson: vi.fn(),
 }));
 
+vi.mock("./space-access", () => ({ publicRepoQuery: vi.fn() }));
+
+import { publicRepoQuery } from "./space-access";
 import { pdsJson } from "@/lib/atproto/session";
 import {
   contactStateKey,
   listAcceptedContactNotices,
   listContactRelations,
+  peerContactRelation,
   saveContactRelation,
 } from "./contact-state";
 
@@ -99,26 +103,25 @@ describe("contact state", () => {
     ]);
   });
 
-  it("reads another person's public contact state from their repo", async () => {
-    vi.mocked(pdsJson).mockResolvedValue({
-      records: [
-        {
-          uri: "at://peer",
-          value: {
-            peerDid: "did:plc:me",
-            status: "removed",
-            createdAt: "2026-12-27T12:00:00.000Z",
-          },
-        },
-      ],
-    });
+  it("reads another person's public contact state from their PDS", async () => {
+    const record = {
+      uri: "at://peer",
+      value: { peerDid: "did:plc:me", status: "removed", createdAt: "2026-12-27T12:00:00.000Z" },
+    };
+    vi.mocked(publicRepoQuery).mockResolvedValueOnce({ records: [record] }).mockResolvedValueOnce(record);
     await expect(listContactRelations(session, "did:plc:them")).resolves.toEqual([
       expect.objectContaining({ peerDid: "did:plc:me", status: "removed" }),
     ]);
-    expect(pdsJson).toHaveBeenCalledWith(
-      session,
-      expect.stringContaining("repo=did%3Aplc%3Athem"),
+    expect(publicRepoQuery).toHaveBeenCalledWith(
+      "did:plc:them",
+      "com.atproto.repo.listRecords",
+      expect.objectContaining({ repo: "did:plc:them" }),
     );
+    await expect(peerContactRelation("did:plc:them", "did:plc:me")).resolves.toMatchObject({
+      status: "removed",
+    });
+    vi.mocked(publicRepoQuery).mockRejectedValueOnce(new Error("down"));
+    await expect(peerContactRelation("did:plc:them", "did:plc:me")).rejects.toThrow("down");
   });
 
   it("skips unknown statuses and rejects a blank peer", async () => {
