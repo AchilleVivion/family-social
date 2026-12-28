@@ -266,41 +266,78 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
 
-  # Requires: fly apps create + volume + secrets once (see deploy/group-host/README.md).
-  # fly.toml app name: family-social-group-host
-  # [build].dockerfile must build deploy/group-host/Dockerfile (host + console + Caddy).
-  # An image-only fly.toml would drop the console on the next main deploy.
-  # PRs do not run this job.
+  # IONOS VPS Compose project in /opt/group-host. Image tag group-host:current.
+  # Data stays in /var/lib/group-host. /opt/group-host/.env is never copied or printed.
+  # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (see deploy/group-host/README.md).
+  # PRs do not run this job. Runs only on main, after deploy-production.
   deploy-group-host:
     runs-on: ubuntu-latest
     needs: [deploy-production]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    defaults:
-      run:
-        working-directory: deploy/group-host
+    concurrency:
+      group: deploy-group-host
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - name: Require Dockerfile build
+      - name: Pin group-host image from Dockerfile
+        id: image
         run: |
-          if ! grep -Eq '^[[:space:]]*dockerfile[[:space:]]*=' fly.toml; then
-            echo "fly.toml [build] must set dockerfile so Fly builds the console image"
+          IMAGE=$(awk '/^FROM ghcr.io\/bluesky-social\/group-host:/{print $2; exit}' deploy/group-host/Dockerfile)
+          if [ -z "$IMAGE" ]; then
+            echo "deploy/group-host/Dockerfile must pin ghcr.io/bluesky-social/group-host:<version>"
             exit 1
           fi
-          if grep -Eq '^[[:space:]]*image[[:space:]]*=' fly.toml; then
-            echo "fly.toml must not pin [build].image; that skips the Dockerfile and drops the console"
-            exit 1
-          fi
-          test -f Dockerfile
-          test -f start.sh
-          test -f Caddyfile
-      - name: Deploy group-host to Fly
-        run: |
-          echo "Building deploy/group-host/Dockerfile and deploying family-social-group-host"
-          echo "If this fails with app not found, run once:"
-          echo "  cd deploy/group-host && fly apps create family-social-group-host"
-          echo "  fly volumes create group_host_data --size 3 --region cdg"
-          echo "  fly secrets set PUBLIC_URL=https://family-social-group-host.fly.dev HANDLE_DOMAIN=.family-social-group-host.fly.dev CONSOLE_URL=https://family-social-group-host.fly.dev"
-          flyctl deploy --remote-only
+          test -f deploy/group-host/vps-deploy.sh
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "Deploying ${IMAGE} as group-host:current"
+      - name: Require VPS deploy secrets
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          missing=0
+          if [ -z "${VPS_HOST}" ]; then
+            echo "Missing GitHub secret: VPS_HOST"
+            missing=1
+          fi
+          if [ -z "${VPS_USER}" ]; then
+            echo "Missing GitHub secret: VPS_USER"
+            missing=1
+          fi
+          if [ -z "${VPS_SSH_KEY}" ]; then
+            echo "Missing GitHub secret: VPS_SSH_KEY"
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "Add VPS_HOST, VPS_USER, and VPS_SSH_KEY as repository Actions secrets."
+            exit 1
+          fi
+      - name: Deploy group-host to the VPS over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          GROUP_HOST_IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          # Keep the key off argv and out of the job log.
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/vps_deploy
+          chmod 600 ~/.ssh/vps_deploy
+          ssh-keyscan -T 15 -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          if [ ! -s ~/.ssh/known_hosts ]; then
+            echo "Could not read the VPS SSH host key"
+            exit 1
+          fi
+          SSH_OPTS=(
+            -i "${HOME}/.ssh/vps_deploy"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="${HOME}/.ssh/known_hosts"
+          )
+          scp "${SSH_OPTS[@]}" deploy/group-host/vps-deploy.sh "${VPS_USER}@${VPS_HOST}:/tmp/group-host-vps-deploy.sh"
+          # Image name is not a secret. Host, user, and key stay in the environment.
+          ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" "chmod 700 /tmp/group-host-vps-deploy.sh && /tmp/group-host-vps-deploy.sh $(printf '%q' "$GROUP_HOST_IMAGE"); status=\$?; rm -f /tmp/group-host-vps-deploy.sh; exit \$status"
