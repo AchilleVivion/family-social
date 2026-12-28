@@ -286,6 +286,116 @@ test("joining a group lists the other member as a contact without an invite", as
   await expect(page.getByText("Contact request")).toHaveCount(0);
 });
 
+test("an existing member sees a new group contact in Messages without reloading", async ({
+  page,
+}) => {
+  let memberJoined = false;
+  await page.route("**/api/auth/session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ signedIn: true, did: SELF_DID, handle: "alex.bsky.social" }),
+    });
+  });
+  await page.route("**/api/family", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        groups: [
+          {
+            did: FAMILY_DID,
+            handle: "the-family.family-social-group-host.fly.dev",
+            name: "The Family",
+            description: "Famileo group",
+            memberCount: memberJoined ? 2 : 1,
+            kind: "famileo",
+            momentsSpace: `at:space/${FAMILY_DID}/social.grain.group.pool/self`,
+            messengerSpace: `at:space/${FAMILY_DID}/social.kinspaces.community/chat`,
+          },
+        ],
+        conversations: memberJoined
+          ? [
+              {
+                id: `group:${FAMILY_DID}`,
+                kind: "famileo-group",
+                name: "The Family",
+                groupDid: FAMILY_DID,
+              },
+              {
+                id: "contact:did:plc:priya",
+                kind: "contact",
+                name: "Priya",
+                handle: "priya.bsky.social",
+                did: "did:plc:priya",
+              },
+            ]
+          : [
+              {
+                id: `group:${FAMILY_DID}`,
+                kind: "famileo-group",
+                name: "The Family",
+                groupDid: FAMILY_DID,
+              },
+            ],
+        invites: [],
+        contactRequests: [],
+        canCreateGroup: false,
+        inviteCodeRequired: true,
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/notifications", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        invites: [],
+        contactRequests: [],
+        notices: [],
+        blockers: [],
+      }),
+    });
+  });
+  await page.route("**/api/family/feed**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ moments: [], blockers: [] }),
+    });
+  });
+  await page.route("**/api/family/messages**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/live")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: 'event: ready\ndata: {"ok":true}\n\n',
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], messages: [], blockers: [] }),
+    });
+  });
+  await mockReadState(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Messages" }).click();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /The Family/ })).toBeVisible();
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /Priya/ })).toHaveCount(0);
+
+  memberJoined = true;
+  await expect(page.getByTestId("chat-list").getByRole("button", { name: /Priya/ })).toBeVisible({
+    timeout: 8000,
+  });
+  await expect(page.getByText("Contact request")).toHaveCount(0);
+});
+
 test("the service worker is registered on a phone-width page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

@@ -127,7 +127,7 @@ describe("loadReadState", () => {
     expect(data.unread.chats["group:did:plc:family"]).toBe(2);
     expect(data.unread.chats["contact:did:plc:priya"]).toBe(1);
     expect(data.unread.messages).toBe(3);
-    expect(data.unread.groups).toBe(3);
+    expect(data.unread.groups).toBe(1);
   });
 
   it("falls back to the inbox when thread listing fails", async () => {

@@ -51,9 +51,6 @@ export async function mockReadState(
       if (!item.mine && item.createdAt > openedAt(item.chatId)) chats[item.chatId] = 1;
     }
     const messages = Object.values(chats).reduce((sum, count) => sum + count, 0);
-    const groupMessages = Object.entries(chats)
-      .filter(([chatId]) => chatId.startsWith("group:"))
-      .reduce((sum, [, count]) => sum + count, 0);
     const notifications = notices.filter(
       (notice) => notice.createdAt > mock.notificationsOpenedAt,
     ).length;
@@ -63,7 +60,7 @@ export async function mockReadState(
     return {
       notifications,
       messages,
-      groups: groupNotices + groupMessages,
+      groups: groupNotices,
       chats,
     };
   }

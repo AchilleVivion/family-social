@@ -274,9 +274,6 @@ export function AppShell() {
       chats[chatId] = Math.max(chats[chatId] ?? 0, count);
     }
     const messages = Object.values(chats).reduce((sum, count) => sum + count, 0);
-    const groupMessages = Object.entries(chats)
-      .filter(([chatId]) => chatId.startsWith("group:"))
-      .reduce((sum, [, count]) => sum + count, 0);
     const notificationsOpen = menuIdRef.current === "notifications";
     const notificationsMarked =
       readCursorsRef.current.notificationsOpenedAt >
@@ -286,25 +283,15 @@ export function AppShell() {
       : notificationsMarked
         ? local.notifications
         : Math.max(local.notifications, serverUnreadRef.current.notifications);
-    const groupNoticeGuess = Math.max(0, local.groups - Object.entries(local.chats)
-      .filter(([chatId]) => chatId.startsWith("group:"))
-      .reduce((sum, [, count]) => sum + count, 0));
-    const serverGroupNotices = Math.max(
-      0,
-      serverUnreadRef.current.groups -
-        Object.entries(serverUnreadRef.current.chats)
-          .filter(([chatId]) => chatId.startsWith("group:"))
-          .reduce((sum, [, count]) => sum + count, 0),
-    );
     const groupNotices = notificationsOpen
       ? 0
       : notificationsMarked
-        ? groupNoticeGuess
-        : Math.max(groupNoticeGuess, serverGroupNotices);
+        ? local.groups
+        : Math.max(local.groups, serverUnreadRef.current.groups);
     const summary = {
       notifications,
       messages,
-      groups: groupNotices + groupMessages,
+      groups: groupNotices,
       chats,
     };
     unreadRef.current = summary.chats;
@@ -615,6 +602,11 @@ export function AppShell() {
         if (!cancelled) await refreshNotifications();
       } catch {
         // Notification polling retries on the next interval.
+      }
+      try {
+        if (!cancelled) await refreshBootstrap();
+      } catch {
+        // A new group member appears on the next successful family read.
       }
     }
 

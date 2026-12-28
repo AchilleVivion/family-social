@@ -92,9 +92,6 @@ export function summarizeUnread(opts: {
   }
 
   const messages = Object.values(chats).reduce((sum, count) => sum + count, 0);
-  const groupMessages = Object.entries(chats)
-    .filter(([chatId]) => isGroupChat(chatId))
-    .reduce((sum, [, count]) => sum + count, 0);
   const notifications = opts.notificationsOpen
     ? 0
     : countNoticesAfter(opts.notices, opts.cursors.notificationsOpenedAt);
@@ -105,7 +102,7 @@ export function summarizeUnread(opts: {
   return {
     notifications,
     messages,
-    groups: groupNotices + groupMessages,
+    groups: groupNotices,
     chats,
   };
 }
