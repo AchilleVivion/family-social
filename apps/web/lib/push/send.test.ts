@@ -56,5 +56,16 @@ describe("push send", () => {
     });
     expect(webpush.setVapidDetails).toHaveBeenCalled();
     expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+    await sendPushToDid("did:plc:them", { title: "Priya", body: "Again", url: "/messages" });
+    expect(webpush.setVapidDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps sending when one device fails", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public";
+    process.env.VAPID_PRIVATE_KEY = "private";
+    process.env.VAPID_SUBJECT = "mailto:family@example.com";
+    vi.mocked(listPushSubscriptionsForDid).mockResolvedValue([subscription]);
+    vi.mocked(webpush.sendNotification).mockRejectedValue(new Error("gone"));
+    await expect(sendPushToDid("did:plc:them", { title: "Priya", body: "Picnic?" })).resolves.toBeUndefined();
   });
 });

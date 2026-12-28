@@ -13,7 +13,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "lcov"],
       reportsDirectory: "./coverage",
-      include: ["lib/**/*.ts", "app/**/route.ts"],
+      include: ["lib/**/*.ts", "app/**/route.ts", "app/manifest.ts", "public/sw.js"],
     },
   },
   resolve: {

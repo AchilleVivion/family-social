@@ -102,4 +102,27 @@ describe("/api/push/subscribe", () => {
     );
     expect(response.status).toBe(200);
   });
+
+  it("rejects a delete request without a readable body", async () => {
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/push/subscribe", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: "{",
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("reports delete failures", async () => {
+    vi.mocked(deletePushSubscription).mockRejectedValue(new Error("pds down"));
+    const response = await DELETE(
+      new Request("http://127.0.0.1:3000/api/push/subscribe", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+      }),
+    );
+    expect(response.status).toBe(500);
+  });
 });

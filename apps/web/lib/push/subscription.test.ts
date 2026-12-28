@@ -33,6 +33,10 @@ describe("push subscriptions", () => {
   it("accepts only https browser subscriptions", () => {
     expect(parsePushSubscription(subscription)).toEqual(subscription);
     expect(parsePushSubscription({ endpoint: "http://insecure", keys: subscription.keys })).toBeNull();
+    expect(parsePushSubscription(null)).toBeNull();
+    expect(parsePushSubscription({ endpoint: "https://push.example/x" })).toBeNull();
+    expect(parsePushSubscription({ endpoint: "https://push.example/x", keys: { p256dh: "p256" } })).toBeNull();
+    expect(parsePushSubscription({ endpoint: 1, keys: subscription.keys })).toBeNull();
     expect(pushSubscriptionKey(subscription.endpoint)).toMatch(/^[0-9a-f]{24}$/);
   });
 
@@ -57,6 +61,24 @@ describe("push subscriptions", () => {
         { uri: "at://2", value: { ciphertext: "bad" } },
       ],
     });
+    await expect(listOwnPushSubscriptions(session)).resolves.toEqual([subscription]);
+    vi.mocked(pdsJson).mockResolvedValue({});
+    await expect(listOwnPushSubscriptions(session)).resolves.toEqual([]);
+  });
+
+  it("pages stored subscriptions and ignores undecodable records", async () => {
+    vi.mocked(pdsJson)
+      .mockResolvedValueOnce({
+        records: [
+          { uri: "at://1", value: {} },
+          { uri: "at://2", value: { ciphertext: encryptPushSecret("not-json") } },
+          { uri: "at://3", value: { ciphertext: encryptPushSecret(JSON.stringify({ endpoint: "nope" })) } },
+        ],
+        cursor: "next",
+      })
+      .mockResolvedValueOnce({
+        records: [{ uri: "at://4", value: { ciphertext: encryptPushSecret(JSON.stringify(subscription)) } }],
+      });
     await expect(listOwnPushSubscriptions(session)).resolves.toEqual([subscription]);
   });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isIosDevice, isStandaloneDisplay, urlBase64ToUint8Array } from "./browser";
 
 describe("phone install helpers", () => {
@@ -19,5 +19,33 @@ describe("phone install helpers", () => {
   it("decodes a URL-safe VAPID public key", () => {
     const bytes = urlBase64ToUint8Array("AQID");
     expect(Array.from(bytes)).toEqual([1, 2, 3]);
+    expect(urlBase64ToUint8Array("AQI").length).toBe(2);
+  });
+
+  it("uses empty defaults when no browser is present", () => {
+    vi.stubGlobal("navigator", undefined);
+    vi.stubGlobal("window", undefined);
+    expect(isIosDevice()).toBe(false);
+    expect(isStandaloneDisplay()).toBe(false);
+    expect(isStandaloneDisplay(undefined, false)).toBe(false);
+    expect(isIosDevice(undefined, undefined, undefined)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("reads iPhone and standalone defaults from the current browser", () => {
+    const originalNavigator = globalThis.navigator;
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5, standalone: true },
+    });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { matchMedia: () => ({ matches: false }) },
+    });
+    expect(isIosDevice()).toBe(true);
+    expect(isStandaloneDisplay()).toBe(true);
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: originalNavigator });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: originalWindow });
   });
 });

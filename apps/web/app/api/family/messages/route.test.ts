@@ -51,6 +51,17 @@ describe("/api/family/messages", () => {
     expect(response.status).toBe(400);
   });
 
+  it("requires a chat id in the message body", async () => {
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hi" }),
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it("returns an error when the thread cannot load", async () => {
     vi.mocked(loadThread).mockRejectedValue(new Error("thread down"));
     const response = await GET(

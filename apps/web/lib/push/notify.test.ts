@@ -10,7 +10,7 @@ vi.mock("@/lib/family/groups", () => ({
   listSpaceRecords: vi.fn(),
 }));
 vi.mock("./send", () => ({
-  previewText: (value: string) => value,
+  previewText: (value: string) => value.trim().replace(/\s+/g, " "),
   sendPushToDid: vi.fn(),
   sendPushToDids: vi.fn(),
 }));
@@ -53,6 +53,8 @@ describe("push notify", () => {
       expect.objectContaining({ body: "Hello" }),
     );
     await notifyNewMessage(session, "nope", "Hello");
+    await notifyNewMessage(session, "contact:did:plc:me", "Myself");
+    await notifyNewMessage({ did: "did:plc:me", handle: "" } as never, "contact:did:plc:priya", "   ");
   });
 
   it("notifies the invitee of a contact request", async () => {
@@ -62,6 +64,8 @@ describe("push notify", () => {
       expect.objectContaining({ title: "Contact request" }),
     );
     await notifyContactRequest(session, "did:plc:me");
+    await notifyContactRequest({ did: "did:plc:me", handle: "" } as never, "did:plc:them");
+    await notifyContactRequest(session, "not-a-did");
   });
 
   it("notifies the moment author about someone else's comment", async () => {
@@ -79,6 +83,51 @@ describe("push notify", () => {
     expect(sendPushToDid).toHaveBeenCalledWith(
       "did:plc:author",
       expect.objectContaining({ title: "New comment" }),
+    );
+  });
+
+  it("skips comment notifications when the moment cannot be notified", async () => {
+    vi.mocked(loadMembershipGroups).mockResolvedValue([]);
+    await notifyMomentComment(session, "did:plc:missing", "at:space/photo", "Yum");
+    expect(sendPushToDid).not.toHaveBeenCalled();
+
+    vi.mocked(loadMembershipGroups).mockResolvedValue([
+      { did: "did:plc:family", momentsSpace: "at:space/family" } as never,
+    ]);
+    vi.mocked(ensureGroupSpaces).mockResolvedValue({ group: { did: "did:plc:family" }, blockers: [] } as never);
+    await notifyMomentComment(session, "did:plc:family", "at:space/photo", "Yum");
+
+    vi.mocked(ensureGroupSpaces).mockResolvedValue({
+      group: { did: "did:plc:family", momentsSpace: "at:space/family" },
+      blockers: [],
+    } as never);
+    vi.mocked(listSpaceRecords)
+      .mockResolvedValueOnce([{ uri: "at:space/photo", repo: "did:plc:me" } as never])
+      .mockResolvedValueOnce([]);
+    await notifyMomentComment(session, "did:plc:family", "at:space/photo", "Yum");
+
+    vi.mocked(listSpaceRecords).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await notifyMomentComment({ did: "did:plc:me", handle: "" } as never, "did:plc:family", "at:space/photo", "");
+    expect(sendPushToDid).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the author name and a short comment body", async () => {
+    vi.mocked(loadMembershipGroups).mockResolvedValue([
+      { did: "did:plc:family", momentsSpace: "at:space/family" } as never,
+    ]);
+    vi.mocked(ensureGroupSpaces).mockResolvedValue({
+      group: { did: "did:plc:family", momentsSpace: "at:space/family" },
+      blockers: [],
+    } as never);
+    vi.mocked(listSpaceRecords)
+      .mockResolvedValueOnce([{ uri: "at:space/photo", repo: "did:plc:author" } as never])
+      .mockResolvedValueOnce([]);
+    await notifyMomentComment({ did: "did:plc:me", handle: "" } as never, "did:plc:family", "at:space/photo", "   ");
+    expect(sendPushToDid).toHaveBeenCalledWith(
+      "did:plc:author",
+      expect.objectContaining({
+        body: "alex.bsky.social: commented on your moment",
+      }),
     );
   });
 });

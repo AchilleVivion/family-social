@@ -13,5 +13,7 @@ describe("web app manifest", () => {
       "/icon-512.png",
       "/icon-512-maskable.png",
     ]);
+    expect(data.start_url).toBe("/");
+    expect(data.icons?.some((icon) => icon.purpose === "maskable")).toBe(true);
   });
 });

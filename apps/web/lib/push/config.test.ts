@@ -38,4 +38,14 @@ describe("push config", () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://family.example";
     expect(getVapidConfig()?.subject).toBe("https://family.example");
   });
+
+  it("reads the public key fallback and requires a subject", () => {
+    delete process.env.VAPID_PUBLIC_KEY;
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "public-fallback";
+    process.env.VAPID_PRIVATE_KEY = "private";
+    delete process.env.VAPID_SUBJECT;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    expect(getVapidPublicKey()).toBe("public-fallback");
+    expect(getVapidConfig()).toBeNull();
+  });
 });

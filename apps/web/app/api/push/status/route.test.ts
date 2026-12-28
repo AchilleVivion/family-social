@@ -45,4 +45,11 @@ describe("GET /api/push/status", () => {
     const response = await GET(new Request("http://127.0.0.1:3000/api/push/status"));
     await expect(response.json()).resolves.toEqual({ configured: false, subscribed: false });
   });
+
+  it("requires a signed-in session", async () => {
+    const { AuthRequiredError } = await import("@/lib/atproto/session");
+    vi.mocked(requireMemberSession).mockRejectedValue(new AuthRequiredError());
+    const response = await GET(new Request("http://127.0.0.1:3000/api/push/status"));
+    expect(response.status).toBe(401);
+  });
 });
