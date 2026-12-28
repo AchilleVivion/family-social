@@ -13,6 +13,11 @@ import {
 import { usePreferences } from "@/components/preferences";
 import { initialsFromName } from "@/lib/family/time";
 import {
+  completeHandleInput,
+  displayHandle,
+  storedConversationName,
+} from "@/lib/atproto/handle";
+import {
   GRAIN_PHOTO_MAX_BYTES,
   GROUP_ICON_MAX_BYTES,
   PhotoPrepareError,
@@ -258,7 +263,7 @@ export function MembersModal({
   async function invite(target: string, key: string) {
     setPendingKey(key);
     setError(null);
-    setStatus(null);
+    setStatus(t("inviting"));
     try {
       await readJson(
         await fetch("/api/family/invite", {
@@ -268,7 +273,7 @@ export function MembersModal({
         }),
       );
       setHandle("");
-      setStatus(t("inviteSent", { name: target }));
+      setStatus(t("inviteSent", { name: displayHandle(target) }));
     } catch (inviteError) {
       setError(inviteError instanceof Error ? inviteError.message : t("couldNotInvite"));
     } finally {
@@ -319,7 +324,7 @@ export function MembersModal({
         </header>
       )}
       {error ? <p className="login-error">{error}</p> : null}
-      {pendingKey && members.every((member) => member.did !== pendingKey) ? (
+      {pendingKey?.startsWith("did:") ? (
         <p className="muted" data-testid="member-removing">
           {t("removing")}
         </p>
@@ -332,7 +337,7 @@ export function MembersModal({
             <li key={member.did}>
               {initialsAvatar(initialsFromName(member.handle), "ink")}
               <span>
-                <strong>@{member.handle.replace(/^@/, "")}</strong>
+                <strong>@{displayHandle(member.handle.replace(/^@/, ""))}</strong>
                 {member.isAdmin ? <small>{t("administrator")}</small> : <small>{t("member")}</small>}
               </span>
               {canRemove && member.did !== viewerDid ? (
@@ -361,7 +366,7 @@ export function MembersModal({
                     disabled={pendingKey !== null}
                     onClick={() => void invite(contact.handle || contact.did || "", contact.id)}
                   >
-                    {pendingKey === contact.id ? t("inviting") : t("inviteNamed", { name: contact.name })}
+                    {pendingKey === contact.id ? t("inviting") : t("inviteNamed", { name: displayHandle(contact.name) })}
                   </button>
                 </li>
               ))}
@@ -373,7 +378,7 @@ export function MembersModal({
             className="invite-handle"
             onSubmit={(event) => {
               event.preventDefault();
-              if (handle.trim()) void invite(handle.trim(), "handle");
+              if (handle.trim()) void invite(completeHandleInput(handle), "handle");
             }}
           >
             <label htmlFor="invite-handle">{t("blueskyHandle")}</label>
@@ -381,7 +386,7 @@ export function MembersModal({
               id="invite-handle"
               value={handle}
               onChange={(event) => setHandle(event.target.value)}
-              placeholder="name.bsky.social"
+              placeholder="name"
             />
             <button type="submit" disabled={pendingKey !== null || !handle.trim()}>
               {pendingKey === "handle" ? t("inviting") : t("inviteHandle")}
@@ -711,7 +716,7 @@ export function MomentModal({
       onClose={onClose}
     >
       <header className="modal-head">
-        <h2 id="moment-heading">{moment.author}</h2>
+        <h2 id="moment-heading">{displayHandle(moment.author)}</h2>
         <button type="button" className="modal-close" onClick={onClose}>
           {t("close")}
         </button>
@@ -732,7 +737,7 @@ export function MomentModal({
         {moment.comments.length === 0 ? <p className="muted">{t("noComments")}</p> : null}
         {moment.comments.map((comment) => (
           <article key={comment.id} className={`comment-item ${comment.id.startsWith("pending-") ? "is-pending" : ""}`}>
-            <strong>{comment.author}</strong>
+            <strong>{displayHandle(comment.author)}</strong>
             <small>{comment.when}</small>
             <p>{comment.text}</p>
           </article>
@@ -781,7 +786,7 @@ export function MomentCard({
         <header>
           {initialsAvatar(initialsFromName(moment.author), "ink")}
           <div>
-            <strong>{moment.author}</strong>
+            <strong>{displayHandle(moment.author)}</strong>
             <small>
               {moment.when}
               {showGroup ? ` · ${moment.groupName}` : ""}
@@ -887,7 +892,7 @@ export function ConversationSettingsModal({
   onMembersChanged?: () => void;
 }>) {
   const { t } = usePreferences();
-  const [name, setName] = useState(conversation.name);
+  const [name, setName] = useState(displayHandle(conversation.name));
   const [icon, setIcon] = useState(conversation.icon ?? "");
   const [avatar, setAvatar] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -909,7 +914,8 @@ export function ConversationSettingsModal({
     setPreparing(Boolean(avatar && photoNeedsCompression(avatar.size, GROUP_ICON_MAX_BYTES)));
     setError(null);
     const previous = { name: conversation.name, icon: conversation.icon };
-    void onSaved({ name: name.trim(), icon: icon || undefined });
+    const nextName = storedConversationName(name, conversation.name);
+    void onSaved({ name: nextName, icon: icon || undefined });
     try {
       const uploadAvatar = avatar
         ? await preparePhotoForUpload(avatar, { maxBytes: GROUP_ICON_MAX_BYTES })
@@ -917,11 +923,11 @@ export function ConversationSettingsModal({
       setPreparing(false);
       const data = new FormData();
       data.set("chat", conversation.id);
-      data.set("name", name.trim());
+      data.set("name", nextName);
       data.set("icon", icon);
       if (uploadAvatar) data.set("avatar", uploadAvatar);
       await readJson(await fetch("/api/family/conversation", { method: "POST", body: data }));
-      await onSaved({ name: name.trim(), icon: icon || undefined });
+      await onSaved({ name: nextName, icon: icon || undefined });
       onClose();
     } catch (saveError) {
       void onSaved(previous);

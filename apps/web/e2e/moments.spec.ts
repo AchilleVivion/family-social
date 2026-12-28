@@ -503,10 +503,10 @@ test("an administrator can remove a member and sees the pending state at once", 
   await expect(page.getByTestId("member-list").getByRole("button", { name: "Remove" })).toHaveCount(1);
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("member-removing")).toBeVisible();
-  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toHaveCount(0);
+  await expect(page.getByTestId("member-list").getByText("@them", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "1 members", exact: true })).toBeVisible();
   await expect(page.getByTestId("member-removing")).toHaveCount(0);
-  await expect(page.getByTestId("member-list").getByText("@alex.bsky.social")).toBeVisible();
+  await expect(page.getByTestId("member-list").getByText("@alex", { exact: true })).toBeVisible();
 });
 
 test("a failed member removal restores the member and shows the error", async ({ page }) => {
@@ -515,7 +515,7 @@ test("a failed member removal restores the member and shows the error", async ({
   await page.getByRole("button", { name: "2 members", exact: true }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("The group host could not remove that member.")).toBeVisible();
-  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toBeVisible();
+  await expect(page.getByTestId("member-list").getByText("@them", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "2 members", exact: true })).toBeVisible();
 });
 
@@ -538,7 +538,7 @@ test("phone administrator can remove a member", async ({ page }) => {
   await page.getByRole("button", { name: "2 members", exact: true }).click();
   await page.getByRole("dialog", { name: "The Family members" }).getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("member-removing")).toBeVisible();
-  await expect(page.getByTestId("member-list").getByText("@them.bsky.social")).toHaveCount(0);
+  await expect(page.getByTestId("member-list").getByText("@them", { exact: true })).toHaveCount(0);
 });
 
 test("feed, members, and photos show loading placeholders", async ({ page }) => {

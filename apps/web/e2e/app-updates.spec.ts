@@ -616,7 +616,7 @@ test("one-to-one contact request is accepted and messages are sent", async ({ pa
   const requests = page.getByTestId("contact-request-notifications");
   await requests.getByRole("button", { name: "Accept" }).click();
   await expect(requests.getByRole("button", { name: /Accepting/ })).toBeDisabled();
-  const chat = page.getByTestId("chat-list").getByRole("button", { name: /cousin.bsky.social/ });
+  const chat = page.getByTestId("chat-list").getByRole("button", { name: /^cousin/ });
   await expect(chat).toBeVisible();
   await expect(requests).toHaveCount(0);
   expect(answers).toEqual([{ did: COUSIN, accept: true, decline: false }]);
@@ -624,7 +624,7 @@ test("one-to-one contact request is accepted and messages are sent", async ({ pa
   await chat.click();
   await expect(page.getByTestId("message-loading")).toBeVisible();
   await expect(page.getByText("Thanks for accepting")).toBeVisible();
-  await page.getByLabel("Message cousin.bsky.social").fill("See you Sunday");
+  await page.getByLabel("Message cousin").fill("See you Sunday");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("See you Sunday")).toBeVisible();
   await expect(page.getByTestId("send-status")).toHaveText(/Sending/);
@@ -654,7 +654,8 @@ test("one-to-one contact request shows progress, can be declined, and acceptance
   await dialog.getByLabel("Bluesky handle").fill("aunt.bsky.social");
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByRole("button", { name: "Sending…" })).toBeDisabled();
-  await expect(dialog.getByTestId("contact-request-status")).toHaveText(/aunt.bsky.social/);
+  await expect(dialog.getByTestId("contact-request-status")).toHaveText(/aunt/);
+  await expect(dialog.getByTestId("contact-request-status")).not.toHaveText(/bsky\.social/);
   await expect(dialog.getByTestId("contact-request-status")).toHaveText(/Contact request sent/);
   await dialog.getByRole("button", { name: "Close" }).click();
 
@@ -672,7 +673,7 @@ test("one-to-one contact request shows progress, can be declined, and acceptance
     },
   ];
   await expect(
-    page.getByTestId("chat-list").getByRole("button", { name: /aunt.bsky.social/ }),
+    page.getByTestId("chat-list").getByRole("button", { name: /^aunt/ }),
   ).toBeVisible({ timeout: 10000 });
 
   await page.getByRole("button", { name: "Notifications" }).click();

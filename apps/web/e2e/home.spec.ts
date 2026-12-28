@@ -361,7 +361,8 @@ test("desktop shows three panels and a messages list", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "FamilySocial" })).toBeVisible();
-  await expect(page.getByText("@alex.bsky.social")).toBeVisible();
+  await expect(page.getByText("@alex", { exact: true })).toBeVisible();
+  await expect(page.getByText("@alex.bsky.social")).toHaveCount(0);
   await expect(feedGroups(page).getByRole("button", { name: /Home/ })).toBeVisible();
   await expect(feedGroups(page).getByRole("button", { name: /The Family/ })).toBeVisible();
   await expect(page.getByTestId("moments-feed")).toBeVisible();
@@ -413,7 +414,7 @@ test("menu items open profile and settings", async ({ page }) => {
   await page.getByRole("button", { name: "Profile" }).click();
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
   await expect(
-    page.getByTestId("moments-feed").getByText("@alex.bsky.social"),
+    page.getByTestId("moments-feed").getByText("@alex", { exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Settings" }).click();

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { PhoneInstallSettings } from "@/components/phone-settings";
 import { usePreferences } from "@/components/preferences";
+import { completeHandleInput } from "@/lib/atproto/handle";
 
 type PendingAction = "sign-in" | "create-account" | null;
 
@@ -58,7 +59,11 @@ export function LoginScreen({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await startOAuth("sign-in", { handle }, t("couldNotStartSignIn"));
+    await startOAuth(
+      "sign-in",
+      { handle: completeHandleInput(handle) },
+      t("couldNotStartSignIn"),
+    );
   }
 
   async function onCreateAccount() {
@@ -80,7 +85,7 @@ export function LoginScreen({
             id="oauth-handle"
             name="handle"
             autoComplete="username"
-            placeholder="you.bsky.social"
+            placeholder="you"
             value={handle}
             onChange={(event) => setHandle(event.target.value)}
             disabled={busy}
