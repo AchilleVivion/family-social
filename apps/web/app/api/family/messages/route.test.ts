@@ -10,6 +10,10 @@ vi.mock("@/lib/family/chat", () => ({
   loadThread: vi.fn(),
   sendChatMessage: vi.fn(),
 }));
+vi.mock("@/lib/push/notify", () => ({
+  notifyQuietly: vi.fn(async (task: () => Promise<void>) => task()),
+  notifyNewMessage: vi.fn(),
+}));
 
 import { requireMemberSession } from "@/lib/atproto/session";
 import { loadThread, sendChatMessage } from "@/lib/family/chat";
@@ -42,6 +46,17 @@ describe("/api/family/messages", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chat: "group:did:plc:abc" }),
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("requires a chat id in the message body", async () => {
+    const response = await POST(
+      new Request("http://127.0.0.1:3000/api/family/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hi" }),
       }),
     );
     expect(response.status).toBe(400);

@@ -190,6 +190,58 @@ const table = {
   loading: ["Loading…", "Chargement…"],
   justNow: ["Just now", "À l'instant"],
   you: ["You", "Vous"],
+  homeScreenTitle: ["Home screen", "Écran d'accueil"],
+  homeScreenHelp: [
+    "Add FamilySocial to your phone home screen to open it like an app, without the browser bars.",
+    "Ajoutez FamilySocial à l'écran d'accueil du téléphone pour l'ouvrir comme une application, sans les barres du navigateur.",
+  ],
+  alreadyOnHomeScreen: [
+    "FamilySocial is open from your home screen.",
+    "FamilySocial est ouvert depuis votre écran d'accueil.",
+  ],
+  iosInstallHelp: [
+    "On iPhone, tap Share, then Add to Home Screen. The icon uses the FamilySocial name.",
+    "Sur iPhone, touchez Partager, puis Sur l'écran d'accueil. L'icône utilise le nom FamilySocial.",
+  ],
+  androidInstallHelp: [
+    "On Android, Chrome can offer Install when this browser allows it. You can also use the browser menu.",
+    "Sur Android, Chrome peut proposer Installer lorsque ce navigateur l'autorise. Vous pouvez aussi utiliser le menu du navigateur.",
+  ],
+  installApp: ["Install FamilySocial", "Installer FamilySocial"],
+  installingApp: ["Installing…", "Installation…"],
+  installAccepted: ["FamilySocial was added to this device.", "FamilySocial a été ajouté à cet appareil."],
+  installDismissed: ["Install was cancelled.", "L'installation a été annulée."],
+  installFailed: ["Could not start the install.", "Impossible de démarrer l'installation."],
+  phoneNotificationsTitle: ["Phone notifications", "Notifications du téléphone"],
+  checkingPhoneNotifications: ["Checking phone notifications…", "Vérification des notifications du téléphone…"],
+  notificationsOffHelp: [
+    "Turn on phone notifications for new messages, contact requests, and comments on moments. FamilySocial asks only after you choose this.",
+    "Activez les notifications du téléphone pour les nouveaux messages, les demandes de contact et les commentaires sur les moments. FamilySocial ne demande l'autorisation qu'après votre choix.",
+  ],
+  enableNotifications: ["Turn on phone notifications", "Activer les notifications du téléphone"],
+  disableNotifications: ["Turn off phone notifications", "Désactiver les notifications du téléphone"],
+  turningOnNotifications: ["Turning on notifications…", "Activation des notifications…"],
+  turningOffNotifications: ["Turning off notifications…", "Désactivation des notifications…"],
+  notificationsOn: ["Phone notifications are on for this device.", "Les notifications du téléphone sont activées sur cet appareil."],
+  notificationsBlocked: [
+    "Notifications are blocked in this browser. Allow them in the phone settings, then try again.",
+    "Les notifications sont bloquées dans ce navigateur. Autorisez-les dans les réglages du téléphone, puis réessayez.",
+  ],
+  notificationsUnsupported: [
+    "This browser cannot show phone notifications.",
+    "Ce navigateur ne peut pas afficher les notifications du téléphone.",
+  ],
+  notificationsUnconfigured: [
+    "Phone notifications are not set up on the server yet. The rest of FamilySocial still works.",
+    "Les notifications du téléphone ne sont pas encore configurées sur le serveur. Le reste de FamilySocial fonctionne toujours.",
+  ],
+  iosNotificationsNeedHomeScreen: [
+    "On iPhone, phone notifications work only after you add FamilySocial to the Home Screen, and only on iOS 16.4 or later.",
+    "Sur iPhone, les notifications du téléphone fonctionnent seulement après l'ajout de FamilySocial à l'écran d'accueil, et seulement à partir d'iOS 16.4.",
+  ],
+  couldNotEnableNotifications: ["Could not turn on phone notifications.", "Impossible d'activer les notifications du téléphone."],
+  couldNotDisableNotifications: ["Could not turn off phone notifications.", "Impossible de désactiver les notifications du téléphone."],
+  couldNotCheckNotifications: ["Could not check phone notifications.", "Impossible de vérifier les notifications du téléphone."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof table;

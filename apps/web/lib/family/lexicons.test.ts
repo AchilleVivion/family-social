@@ -14,6 +14,8 @@ import {
   parseChatId,
   MOMENTS_COMMENT_COLLECTION,
   MOMENTS_REACTION_COLLECTION,
+  PUSH_SUBSCRIPTION_COLLECTION,
+  spaceAuthority,
 } from "./lexicons";
 
 describe("family lexicons", () => {
@@ -23,6 +25,7 @@ describe("family lexicons", () => {
     );
     expect(MOMENTS_COMMENT_COLLECTION).toBe("social.grain.comment");
     expect(MOMENTS_REACTION_COLLECTION).toBe("social.familysocial.moment.reaction");
+    expect(PUSH_SUBSCRIPTION_COLLECTION).toBe("social.familysocial.push.subscription");
     expect(messengerSpaceUri("did:plc:abc")).toBe(
       "at:space/did:plc:abc/social.kinspaces.community/chat",
     );
@@ -63,5 +66,7 @@ describe("family lexicons", () => {
     expect(membersSpaceUri("did:plc:abc")).toBe(
       "at:space/did:plc:abc/org.atgrp.members/self",
     );
+    expect(spaceAuthority("at:space/did:plc:abc/org.atgrp.members/self")).toBe("did:plc:abc");
+    expect(spaceAuthority("at:space/")).toBe("");
   });
 });

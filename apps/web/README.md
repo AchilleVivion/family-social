@@ -29,6 +29,12 @@ Copy `.env.example` to `.env.local` and fill values when ready.
 - Attach the app domain (Achille). Bluesky must be able to fetch `/oauth-client-metadata.json` on that public origin.
 - Preview deploys use the deployment host as `client_id`. Vercel Deployment Protection can block that fetch until a bypass or public preview is set.
 - Enable **Web Analytics** in the Vercel project dashboard. The app injects `@vercel/analytics` from the root layout. That script sets no cookies, so the settings-cookie banner is unchanged. Page views are recorded after a Vercel deploy with Analytics enabled.
+- Phone install uses `/manifest.webmanifest`, home-screen icons, and a service worker. A normal browser tab and sign-in keep working.
+- Phone notifications need Web Push keys on Vercel. Generate a pair with `npx web-push generate-vapid-keys` and set:
+  - `VAPID_PUBLIC_KEY`
+  - `VAPID_PRIVATE_KEY`
+  - `VAPID_SUBJECT` (`mailto:` address or the public `https` app URL)
+- Do not commit `VAPID_PRIVATE_KEY`. Until those variables are set, messages, contacts, and comments still work; Settings shows that phone notifications are not set up yet.
 
 Sessions are encrypted cookies. Family posts are not stored on this server.
 
@@ -51,5 +57,6 @@ Creating a group needs a founder account or a redeemed invite code (`describeSer
 - Contact chats are one-to-one Spaces, `at:space/<inviter>/social.familysocial.contact.chat/<invitee>`. The inviter's PDS hosts the Space with a `com.atproto.memberspace.policy` whose only member is the invitee. Each person writes `social.familysocial.contact.message` records (`text`, `recipient`, `createdAt`) to their own PDS inside that Space and reads the other's with a Space credential. Before reading or writing, FamilySocial checks that the policy is private and that only the two contacts are members. Requests go to the invitee's `social.familysocial.contact.inbox` Space, which only the invitee can read. Contact chats create no group and no `dm-` handle.
 - Contact chats created earlier as two-person `dm-` groups are not opened. Opening that contact starts a one-to-one request instead of creating a group messenger Space. Messages written in the old group are no longer shown in the contact chat. No new contact groups are created.
 - Live message updates use a short Server-Sent Events stream (`/api/family/messages/live`) that re-reads member Spaces. Vercel closes the stream at the function duration limit; the browser reconnects, and `/api/family/messages/inbox` is the fallback poll. Message bodies are not stored on this server.
+- After a person turns on phone notifications in Settings, this server stores an encrypted Web Push subscription on that person's PDS in `social.familysocial.push.subscription`. New messages, contact requests, and comments on moments can then send a phone notification. The message text itself is still not stored on this server.
 - Opening or leaving a chat clears the visible feed immediately. The next chat shows its cached messages, or a loading animation for that chat only.
 - A user who is not in a group cannot load that group's feed, messages, or photo blobs.

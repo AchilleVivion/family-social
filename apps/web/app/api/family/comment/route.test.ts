@@ -9,6 +9,10 @@ vi.mock("@/lib/atproto/session", async () => {
 vi.mock("@/lib/family/interactions", () => ({
   commentOnMoment: vi.fn(),
 }));
+vi.mock("@/lib/push/notify", () => ({
+  notifyQuietly: vi.fn(async (task: () => Promise<void>) => task()),
+  notifyMomentComment: vi.fn(),
+}));
 
 import { requireMemberSession } from "@/lib/atproto/session";
 import { commentOnMoment } from "@/lib/family/interactions";

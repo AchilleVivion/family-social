@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
 import { commentOnMoment } from "@/lib/family/interactions";
+import { notifyMomentComment, notifyQuietly } from "@/lib/push/notify";
 
 export async function POST(request: Request) {
   try {
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a moment." }, { status: 400 });
     }
     await commentOnMoment(session, group, moment, text);
+    await notifyQuietly(() => notifyMomentComment(session, group, moment, text));
     return NextResponse.json({ ok: true });
   } catch (error) {
     return familyErrorResponse(error);

@@ -23,6 +23,7 @@ export const MEMBERS_SPACE_TYPE = "org.atgrp.members";
 export const MEMBERS_SPACE_KEY = "self";
 export const MEMBERSHIP_COLLECTION = "org.atgrp.membership";
 export const CONVERSATION_PREF_COLLECTION = "social.familysocial.conversation.pref";
+export const PUSH_SUBSCRIPTION_COLLECTION = "social.familysocial.push.subscription";
 export const CONTACT_STATE_COLLECTION = "social.familysocial.contact.state";
 /** One-to-one contact chat Space, owned by the person who sent the request. */
 export const CONTACT_SPACE_TYPE = "social.familysocial.contact.chat";
