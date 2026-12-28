@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { PhoneInstallSettings } from "@/components/phone-settings";
 import { usePreferences } from "@/components/preferences";
 
 type PendingAction = "sign-in" | "create-account" | null;
@@ -109,6 +110,7 @@ export function LoginScreen({
             {pending === "create-account" ? t("creatingAccount") : t("startingSignIn")}
           </p>
         ) : null}
+        <PhoneInstallSettings />
       </section>
     </main>
   );

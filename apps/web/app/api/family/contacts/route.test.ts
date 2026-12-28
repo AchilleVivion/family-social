@@ -9,6 +9,10 @@ vi.mock("@/lib/atproto/session", async () => {
 vi.mock("@/lib/family/interactions", () => ({
   requestContactByHandle: vi.fn(),
 }));
+vi.mock("@/lib/push/notify", () => ({
+  notifyQuietly: vi.fn(async (task: () => Promise<void>) => task()),
+  notifyContactRequest: vi.fn(),
+}));
 vi.mock("@/lib/family/contacts", () => ({
   removeContactForBoth: vi.fn(),
 }));

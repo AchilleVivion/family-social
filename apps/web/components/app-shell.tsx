@@ -11,6 +11,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { LoginScreen } from "@/components/login-screen";
+import { PhoneInstallSettings, PhoneNotificationSettings } from "@/components/phone-settings";
 import { usePreferences } from "@/components/preferences";
 import { SettingsGear } from "@/components/settings-gear";
 import {
@@ -2011,6 +2012,8 @@ function CenterContent({
             <option value="night">{t("themeNight")}</option>
           </select>
         </label>
+        <PhoneInstallSettings />
+        <PhoneNotificationSettings />
       </section>
     );
   }

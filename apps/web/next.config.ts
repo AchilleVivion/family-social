@@ -22,6 +22,7 @@ const securityHeaders = [
       "font-src 'self' data:",
       "style-src 'self' 'unsafe-inline'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "worker-src 'self'",
       "connect-src 'self' https:",
     ].join("; "),
   },
@@ -37,6 +38,7 @@ const nextConfig: NextConfig = {
     "@atproto/jwk-jose",
     "@atproto/space",
     "@atproto/crypto",
+    "web-push",
   ],
   turbopack: {
     rules: {
@@ -51,6 +53,14 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
       },
     ];
   },

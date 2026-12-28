@@ -16,6 +16,8 @@ describe("i18n", () => {
     expect(translate("fr", "cookieAllow")).toBe("Autoriser les cookies");
     expect(translate("en", "photoStillTooLarge", { limit: "1 MB" })).toMatch(/1 MB/);
     expect(translate("fr", "preparingPhoto")).toMatch(/photo/i);
+    expect(translate("en", "iosNotificationsNeedHomeScreen")).toMatch(/iOS 16.4/);
+    expect(translate("fr", "installApp")).toMatch(/FamilySocial/);
   });
 
   it("drops the circled helper copy from the translation table", async () => {

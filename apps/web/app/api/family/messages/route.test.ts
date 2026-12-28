@@ -10,6 +10,10 @@ vi.mock("@/lib/family/chat", () => ({
   loadThread: vi.fn(),
   sendChatMessage: vi.fn(),
 }));
+vi.mock("@/lib/push/notify", () => ({
+  notifyQuietly: vi.fn(async (task: () => Promise<void>) => task()),
+  notifyNewMessage: vi.fn(),
+}));
 
 import { requireMemberSession } from "@/lib/atproto/session";
 import { loadThread, sendChatMessage } from "@/lib/family/chat";

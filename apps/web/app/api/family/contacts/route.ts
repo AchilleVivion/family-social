@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { familyErrorResponse } from "@/lib/family/http";
 import { requestContactByHandle } from "@/lib/family/interactions";
+import { notifyContactRequest, notifyQuietly } from "@/lib/push/notify";
 import { removeContactForBoth } from "@/lib/family/contacts";
 import { acceptDirectRequest, declineDirectRequest } from "@/lib/family/direct-contacts";
 
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Enter a Bluesky handle." }, { status: 400 });
     }
     const result = await requestContactByHandle(session, handle);
+    await notifyQuietly(() => notifyContactRequest(session, result.did));
     return NextResponse.json(result);
   } catch (error) {
     return familyErrorResponse(error);

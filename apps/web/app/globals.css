@@ -1501,6 +1501,35 @@ button.lightbox-stage:active:not(:disabled) {
   padding: 0.45rem 0.7rem;
 }
 
+.phone-settings {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.phone-settings h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.phone-settings p {
+  margin: 0;
+}
+
+.phone-settings button {
+  min-height: 2.5rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: var(--purple);
+  color: #ffffff;
+}
+
+.login-card .phone-settings {
+  text-align: left;
+}
+
 html[data-theme="ocean"] {
   --purple: #2b6cb0;
   --purple-deep: #1f4e86;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberSession } from "@/lib/atproto/session";
 import { loadThread, sendChatMessage } from "@/lib/family/chat";
 import { familyErrorResponse } from "@/lib/family/http";
+import { notifyNewMessage, notifyQuietly } from "@/lib/push/notify";
 
 export async function GET(request: Request) {
   try {
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "chat and text are required" }, { status: 400 });
     }
     const written = await sendChatMessage(session, chat, text);
+    await notifyQuietly(() => notifyNewMessage(session, chat, text));
     return NextResponse.json({ ok: true, uri: written.uri, cid: written.cid });
   } catch (error) {
     return familyErrorResponse(error);
