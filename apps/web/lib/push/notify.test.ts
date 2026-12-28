@@ -126,7 +126,7 @@ describe("push notify", () => {
     expect(sendPushToDid).toHaveBeenCalledWith(
       "did:plc:author",
       expect.objectContaining({
-        body: "alex.bsky.social: commented on your moment",
+        body: "alex: commented on your moment",
       }),
     );
   });

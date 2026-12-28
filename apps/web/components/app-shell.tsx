@@ -26,7 +26,12 @@ import {
   ShareMomentModal,
   type OpenMoment,
 } from "@/components/moments-ui";
-import { initialsFromHandle } from "@/lib/atproto/handle";
+import {
+  completeHandleInput,
+  displayHandle,
+  displayHandlesInText,
+  initialsFromHandle,
+} from "@/lib/atproto/handle";
 import { HOME_VIEW_ID } from "@/lib/family/lexicons";
 import { appendMomentComment, applyViewerReaction } from "@/lib/family/reaction-view";
 import {
@@ -98,7 +103,7 @@ function conversationAvatar(conversation: Conversation) {
       <img className="avatar avatar-photo" src={conversation.avatarUrl} alt="" />
     );
   }
-  return initialsAvatar(initialsFromName(conversation.name), "purple");
+  return initialsAvatar(initialsFromName(displayHandle(conversation.name)), "purple");
 }
 
 function paneClass(base: string, active: boolean, extra = "") {
@@ -111,6 +116,10 @@ async function readJson<T>(response: Response): Promise<T> {
     throw new Error(data.error || "Request failed.");
   }
   return data;
+}
+
+function ShownHandle({ value }: Readonly<{ value: string }>) {
+  return displayHandle(value);
 }
 
 export function AppShell() {
@@ -243,8 +252,8 @@ export function AppShell() {
     const latest = result.incoming.at(-1);
     if (latest) {
       showToast({
-        title: latest.conversationName,
-        preview: `${latest.author}: ${latest.preview}`,
+        title: displayHandle(latest.conversationName),
+        preview: `${displayHandle(latest.author)}: ${latest.preview}`,
       });
     }
     if (
@@ -776,7 +785,13 @@ export function AppShell() {
     <div className="app-shell">
       <header className="phone-topbar">
         <p className="brand-kicker">FamilySocial</p>
-        <h1 className="phone-title">{phoneTitle}</h1>
+        <h1 className="phone-title">
+          {phonePane === "messages" && chatOpen ? (
+            <ShownHandle value={phoneTitle} />
+          ) : (
+            phoneTitle
+          )}
+        </h1>
       </header>
 
       {toast ? (
@@ -1017,7 +1032,7 @@ function LeftPane({
           <p className="signed-in">
             {initialsAvatar(initialsFromHandle(profile.handle))}
             <span>
-              <strong>@{profile.handle}</strong>
+              <strong>@{displayHandle(profile.handle)}</strong>
               <small>{t("signedInAtmosphere")}</small>
             </span>
           </p>
@@ -1084,7 +1099,7 @@ function LeftPane({
             >
               <span className="group-name">{item.name}</span>
               <span className="muted">
-                {t("membersCount", { count: item.memberCount })} · {item.handle}
+                {t("membersCount", { count: item.memberCount })} · {displayHandle(item.handle)}
               </span>
             </button>
           ))}
@@ -1160,10 +1175,11 @@ function CreateGroupModal({
 
   async function requestContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const handle = contactHandle;
+    const typed = contactHandle;
+    const handle = completeHandleInput(typed);
     setContactPending(true);
     setError(null);
-    setContactStatus(t("requestSendingTo", { name: handle.trim() }));
+    setContactStatus(t("requestSendingTo", { name: displayHandle(handle) }));
     setContactHandle("");
     try {
       await readJson(
@@ -1177,7 +1193,7 @@ function CreateGroupModal({
       void onCreated().catch(() => undefined);
     } catch (requestError) {
       setContactStatus(null);
-      setContactHandle(handle);
+      setContactHandle(typed);
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -1244,7 +1260,7 @@ function CreateGroupModal({
             <input
               value={contactHandle}
               onChange={(event) => setContactHandle(event.target.value)}
-              placeholder="name.bsky.social"
+              placeholder="name"
             />
           </label>
           {contactStatus ? (
@@ -1644,7 +1660,7 @@ function MessagesPane({
               >
                 {conversationAvatar(item)}
                 <span className="chat-item-copy">
-                  <span className="group-name">{item.name}</span>
+                  <span className="group-name">{displayHandle(item.name)}</span>
                   <span className="muted">{kindLabel(item.kind)}</span>
                 </span>
                 {unread[item.id] ? (
@@ -1659,7 +1675,7 @@ function MessagesPane({
 
         <section
           className="chat-thread"
-          aria-label={`${conversation?.name ?? t("chat")} thread`}
+          aria-label={`${displayHandle(conversation?.name ?? t("chat"))} thread`}
         >
           <div className="center-head chat-thread-head">
             <button
@@ -1674,7 +1690,7 @@ function MessagesPane({
               <p className="brand-kicker">
                 {conversation ? kindLabel(conversation.kind) : t("chat")}
               </p>
-              <h2>{conversation?.name ?? t("messages")}</h2>
+              <h2>{displayHandle(conversation?.name ?? t("messages"))}</h2>
             </div>
             {conversation ? (
               <button
@@ -1730,7 +1746,7 @@ function MessagesPane({
                   <small>{message.when}</small>
                 ) : (
                   <small>
-                    {message.author} · {message.when}
+                    {displayHandle(message.author)} · {message.when}
                   </small>
                 )}
                 <p>{message.text}</p>
@@ -1760,12 +1776,12 @@ function MessagesPane({
           </div>
           <form className="composer" onSubmit={(event) => void submit(event)}>
             <label className="sr-only" htmlFor="message-draft">
-              {t("messageChat", { name: conversation?.name ?? t("chat") })}
+              {t("messageChat", { name: displayHandle(conversation?.name ?? t("chat")) })}
             </label>
             <textarea
               id="message-draft"
               rows={2}
-              placeholder={t("messageChat", { name: conversation?.name ?? t("chat") })}
+              placeholder={t("messageChat", { name: displayHandle(conversation?.name ?? t("chat")) })}
               value={draft}
               onChange={(event) => onDraftChange(event.target.value)}
               disabled={!conversation}
@@ -1971,7 +1987,7 @@ function CenterContent({
         <dl>
           <div>
             <dt>{t("handle")}</dt>
-            <dd>@{profile.handle}</dd>
+            <dd>@{displayHandle(profile.handle)}</dd>
           </div>
           <div>
             <dt>{t("did")}</dt>
@@ -2032,8 +2048,8 @@ function CenterContent({
           {invites.map((invite) => (
             <li key={invite.groupDid}>
               <span>
-                {t("inviteTo", { name: invite.name })}
-                {invite.message ? ` · ${invite.message}` : ""}
+                {t("inviteTo", { name: displayHandle(invite.name) })}
+                {invite.message ? ` · ${displayHandlesInText(invite.message)}` : ""}
               </span>
               <AcceptInviteButton
                 groupDid={invite.groupDid}
@@ -2049,7 +2065,7 @@ function CenterContent({
         <ul className="settings-list" data-testid="contact-request-notifications">
           {contactRequests.map((request) => (
             <li key={contactRequestKey(request)}>
-              <span>{t("contactRequestFrom", { name: request.name })}</span>
+              <span>{t("contactRequestFrom", { name: displayHandle(request.name) })}</span>
               <AcceptInviteButton
                 groupDid={contactRequestKey(request)}
                 contactDid={request.space ? request.did : undefined}
@@ -2066,7 +2082,7 @@ function CenterContent({
           {notices
             .filter((item) => item.kind === "contact-accepted")
             .map((item) => (
-              <li key={item.id}>{t("contactAccepted", { name: item.title })}</li>
+              <li key={item.id}>{t("contactAccepted", { name: displayHandle(item.title) })}</li>
             ))}
         </ul>
       ) : null}
@@ -2080,11 +2096,14 @@ function CenterContent({
             ? notices.filter((item) => item.kind === "moment")
             : notifications.map((moment) => ({
                 id: moment.id,
-                title: moment.author,
-                preview: t("postedIn", { author: moment.author, group: moment.groupName }),
+                title: displayHandle(moment.author),
+                preview: t("postedIn", {
+                  author: displayHandle(moment.author),
+                  group: moment.groupName,
+                }),
               }))
           ).map((item) => (
-            <li key={item.id}>{item.preview}</li>
+            <li key={item.id}>{displayHandlesInText(item.preview)}</li>
           ))}
         </ul>
       )}

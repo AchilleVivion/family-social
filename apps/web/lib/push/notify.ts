@@ -1,3 +1,4 @@
+import { displayHandle } from "@/lib/atproto/handle";
 import type { MemberSession } from "@/lib/atproto/session";
 import { authorName } from "@/lib/family/authors";
 import {
@@ -29,7 +30,7 @@ export async function notifyNewMessage(
 ): Promise<void> {
   const parsed = parseChatId(chatId);
   if (!parsed) return;
-  const from = session.handle || (await authorName(session.did, new Map()));
+  const from = displayHandle(session.handle || (await authorName(session.did, new Map())));
   const payload = {
     title: from,
     body: previewText(text) || "New message",
@@ -53,7 +54,7 @@ export async function notifyContactRequest(
   inviteeDid: string,
 ): Promise<void> {
   if (!inviteeDid.startsWith("did:") || inviteeDid === session.did) return;
-  const from = session.handle || (await authorName(session.did, new Map()));
+  const from = displayHandle(session.handle || (await authorName(session.did, new Map())));
   await sendPushToDid(inviteeDid, {
     title: "Contact request",
     body: `${from} wants to be a contact.`,
@@ -80,7 +81,7 @@ export async function notifyMomentComment(
   const moment = records.find((record) => record.uri === momentId);
   const authorDid = moment?.repo;
   if (!authorDid || authorDid === session.did) return;
-  const from = session.handle || (await authorName(session.did, new Map()));
+  const from = displayHandle(session.handle || (await authorName(session.did, new Map())));
   await sendPushToDid(authorDid, {
     title: "New comment",
     body: `${from}: ${previewText(text) || "commented on your moment"}`,
